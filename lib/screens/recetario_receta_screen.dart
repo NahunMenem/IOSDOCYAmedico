@@ -6,16 +6,35 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/recetario_service.dart';
+import '../theme/docya_theme.dart';
 import '../widgets/docya_snackbar.dart';
-import '../widgets/pro_ui.dart';
+
+InputDecoration _inp(String label) {
+  final t = DocYaColors(DocYaThemeNotifier.instance.value);
+  return InputDecoration(
+    labelText: label,
+    labelStyle: GoogleFonts.manrope(color: t.textMuted),
+    filled: true,
+    fillColor: t.input,
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: t.border),
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: t.border),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: const BorderRadius.all(Radius.circular(14)),
+      borderSide: BorderSide(color: t.teal),
+    ),
+  );
+}
 
 class RecetarioRecetaScreen extends StatefulWidget {
   final RecetarioPaciente paciente;
 
-  const RecetarioRecetaScreen({
-    super.key,
-    required this.paciente,
-  });
+  const RecetarioRecetaScreen({super.key, required this.paciente});
 
   @override
   State<RecetarioRecetaScreen> createState() => _RecetarioRecetaScreenState();
@@ -87,12 +106,10 @@ class _RecetarioRecetaScreenState extends State<RecetarioRecetaScreen> {
       } catch (e) {
         if (!mounted) return;
         setState(() => _searching = false);
-        DocYaSnackbar.show(
-          context,
-          title: 'Medicamentos',
-          message: e.toString().replaceFirst('Exception: ', ''),
-          type: SnackType.error,
-        );
+        DocYaSnackbar.show(context,
+            title: 'Medicamentos',
+            message: e.toString().replaceFirst('Exception: ', ''),
+            type: SnackType.error);
       }
     });
   }
@@ -107,27 +124,28 @@ class _RecetarioRecetaScreenState extends State<RecetarioRecetaScreen> {
   }
 
   void _addMedication() {
-    if (_medCtrl.text.trim().isEmpty || _indicacionesCtrl.text.trim().isEmpty) {
-      DocYaSnackbar.show(
-        context,
-        title: 'Receta',
-        message: 'Completa medicamento e indicaciones.',
-        type: SnackType.warning,
-      );
+    if (_medCtrl.text.trim().isEmpty ||
+        _indicacionesCtrl.text.trim().isEmpty) {
+      DocYaSnackbar.show(context,
+          title: 'Receta',
+          message: 'Completa medicamento e indicaciones.',
+          type: SnackType.warning);
       return;
     }
 
     setState(() {
       _medicamentos.add({
         'nombre': _medCtrl.text.trim(),
-        'nombre_comercial': _selected?.nombreComercial ?? _medCtrl.text.trim(),
+        'nombre_comercial':
+            _selected?.nombreComercial ?? _medCtrl.text.trim(),
         'principio_activo': _selected?.principioActivo ?? '',
         'concentracion': _selected?.concentracion ?? '',
         'presentacion': _selected?.presentacion ?? '',
         'forma_farmaceutica': _selected?.forma ?? '',
         'categoria': _selected?.categoria ?? '',
-        'cantidad':
-            _cantidadCtrl.text.trim().isEmpty ? '1' : _cantidadCtrl.text.trim(),
+        'cantidad': _cantidadCtrl.text.trim().isEmpty
+            ? '1'
+            : _cantidadCtrl.text.trim(),
         'indicaciones': _indicacionesCtrl.text.trim(),
       });
       _medCtrl.clear();
@@ -140,12 +158,10 @@ class _RecetarioRecetaScreenState extends State<RecetarioRecetaScreen> {
 
   Future<void> _emitir() async {
     if (_medicamentos.isEmpty) {
-      DocYaSnackbar.show(
-        context,
-        title: 'Receta',
-        message: 'Agrega al menos un medicamento.',
-        type: SnackType.warning,
-      );
+      DocYaSnackbar.show(context,
+          title: 'Receta',
+          message: 'Agrega al menos un medicamento.',
+          type: SnackType.warning);
       return;
     }
 
@@ -160,267 +176,485 @@ class _RecetarioRecetaScreenState extends State<RecetarioRecetaScreen> {
         medicamentos: _medicamentos,
       );
 
-      final ok = await launchUrl(
-        Uri.parse(result.htmlUrl),
-        mode: LaunchMode.externalApplication,
-      );
-      if (!ok) {
-        throw Exception('No se pudo abrir la receta generada.');
-      }
+      final ok = await launchUrl(Uri.parse(result.htmlUrl),
+          mode: LaunchMode.externalApplication);
+      if (!ok) throw Exception('No se pudo abrir la receta generada.');
 
       if (!mounted) return;
       setState(() => _saving = false);
-      DocYaSnackbar.show(
-        context,
-        title: 'Receta emitida',
-        message: 'La receta ya esta disponible para revisar.',
-      );
+      DocYaSnackbar.show(context,
+          title: 'Receta emitida',
+          message: 'La receta ya está disponible para revisar.');
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      DocYaSnackbar.show(
-        context,
-        title: 'Receta',
-        message: e.toString().replaceFirst('Exception: ', ''),
-        type: SnackType.error,
-      );
+      DocYaSnackbar.show(context,
+          title: 'Receta',
+          message: e.toString().replaceFirst('Exception: ', ''),
+          type: SnackType.error);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: DocYaThemeNotifier.instance,
+      builder: (context, isDark, _) => _buildScaffold(context, isDark),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context, bool isDark) {
+    final _kBg      = DocYaColors(isDark).bg;
+    final _kSurface = DocYaColors(isDark).surface;
+    final _kInput   = DocYaColors(isDark).input;
+    final _kTeal    = DocYaColors(isDark).teal;
+    final _kBlue    = DocYaColors(isDark).blue;
+    final _kText    = DocYaColors(isDark).textMain;
+    final _kMuted   = DocYaColors(isDark).textMuted;
     return Scaffold(
-      backgroundColor: ProPalette.bgBase,
+      backgroundColor: _kBg,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        foregroundColor: ProPalette.textMain,
-        title: Text(
-          'Nueva Receta',
-          style: GoogleFonts.manrope(fontWeight: FontWeight.w800),
-        ),
+        foregroundColor: _kText,
+        title: Text('Nueva Receta',
+            style: GoogleFonts.manrope(fontWeight: FontWeight.w800)),
       ),
-      body: ProBackground(
-        child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 34),
-            children: [
-              ProHeroCard(
-                icon: PhosphorIconsRegular.prescription,
-                eyebrow: 'Paciente',
-                title: widget.paciente.fullName,
-                subtitle:
-                    'Documento ${widget.paciente.shortDocument}. Completa diagnostico y medicamentos para emitir la receta.',
-              ),
-              const SizedBox(height: 18),
-              ProGlassCard(
-                child: Column(
-                  children: [
-                    TextField(
-                      controller: _diagnosticoCtrl,
-                      style: GoogleFonts.manrope(color: ProPalette.textMain),
-                      maxLines: 3,
-                      decoration: const InputDecoration(
-                        labelText: 'Diagnostico',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _obraCtrl,
-                            style: GoogleFonts.manrope(
-                              color: ProPalette.textMain,
-                            ),
-                            decoration: const InputDecoration(
-                              labelText: 'Obra social',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: TextField(
-                            controller: _planCtrl,
-                            style: GoogleFonts.manrope(
-                              color: ProPalette.textMain,
-                            ),
-                            decoration: const InputDecoration(
-                              labelText: 'Plan',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _credencialCtrl,
-                      style: GoogleFonts.manrope(color: ProPalette.textMain),
-                      decoration: const InputDecoration(
-                        labelText: 'Nro. credencial',
-                      ),
-                    ),
-                  ],
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(18, 6, 18, 40),
+          children: [
+            // ── Patient header ─────────────────────────────────────────
+            _PatientHeader(
+              paciente: widget.paciente,
+              eyebrow: 'Nueva Receta',
+              icon: PhosphorIconsRegular.prescription,
+              accentColor: _kBlue,
+            ),
+            const SizedBox(height: 18),
+
+            // ── Clinical data ──────────────────────────────────────────
+            _Card(
+              title: 'Datos clínicos',
+              icon: PhosphorIconsRegular.notepad,
+              iconColor: _kTeal,
+              child: Column(children: [
+                TextField(
+                  controller: _diagnosticoCtrl,
+                  style: GoogleFonts.manrope(color: _kText),
+                  maxLines: 3,
+                  decoration: _inp('Diagnóstico'),
                 ),
-              ),
-              const SizedBox(height: 18),
-              ProGlassCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Agregar medicamento',
-                      style: GoogleFonts.manrope(
-                        color: ProPalette.textMain,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _obraCtrl,
+                      style: GoogleFonts.manrope(color: _kText),
+                      decoration: _inp('Obra social'),
                     ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _medCtrl,
-                      focusNode: _medFocus,
-                      onChanged: _searchMedication,
-                      style: GoogleFonts.manrope(color: ProPalette.textMain),
-                      decoration: InputDecoration(
-                        labelText: 'Medicamento',
-                        suffixIcon: _searching
-                            ? const Padding(
-                                padding: EdgeInsets.all(12),
-                                child: SizedBox(
-                                  height: 18,
-                                  width: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: ProPalette.primary,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      controller: _planCtrl,
+                      style: GoogleFonts.manrope(color: _kText),
+                      decoration: _inp('Plan'),
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _credencialCtrl,
+                  style: GoogleFonts.manrope(color: _kText),
+                  decoration: _inp('Nro. credencial'),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 14),
+
+            // ── Medication search ──────────────────────────────────────
+            _Card(
+              title: 'Agregar medicamento',
+              icon: PhosphorIconsRegular.pill,
+              iconColor: _kBlue,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: _medCtrl,
+                    focusNode: _medFocus,
+                    onChanged: _searchMedication,
+                    style: GoogleFonts.manrope(color: _kText),
+                    decoration: _inp('Medicamento').copyWith(
+                      suffixIcon: _searching
+                          ? Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: _kTeal),
+                              ),
+                            )
+                          : null,
+                    ),
+                  ),
+
+                  // Suggestions
+                  if (_sugerencias.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF041A22),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                            color: Colors.white.withOpacity(0.08)),
+                      ),
+                      child: Column(
+                        children: _sugerencias.take(4).map((item) {
+                          return InkWell(
+                            onTap: () => _pickMedication(item),
+                            borderRadius: BorderRadius.circular(12),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 11),
+                              child: Row(children: [
+                                Icon(
+                                    PhosphorIconsRegular.pill,
+                                    color: _kBlue,
+                                    size: 16),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(item.nombreComercial,
+                                          style: GoogleFonts.manrope(
+                                              color: _kText,
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 13.5)),
+                                      if (item.principioActivo.isNotEmpty)
+                                        Text(item.principioActivo,
+                                            style: GoogleFonts.manrope(
+                                                color: _kMuted,
+                                                fontSize: 12)),
+                                    ],
                                   ),
                                 ),
-                              )
-                            : null,
-                      ),
-                    ),
-                    if (_sugerencias.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      ..._sugerencias.take(4).map(
-                            (item) => ListTile(
-                              onTap: () => _pickMedication(item),
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(
-                                item.nombreComercial,
-                                style: GoogleFonts.manrope(
-                                  color: ProPalette.textMain,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              subtitle: Text(
-                                item.principioActivo,
-                                style: GoogleFonts.manrope(
-                                  color: ProPalette.textMuted,
-                                ),
-                              ),
+                              ]),
                             ),
-                          ),
-                    ],
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        SizedBox(
-                          width: 90,
-                          child: TextField(
-                            controller: _cantidadCtrl,
-                            keyboardType: TextInputType.number,
-                            style:
-                                GoogleFonts.manrope(color: ProPalette.textMain),
-                            decoration: const InputDecoration(
-                              labelText: 'Cant.',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: TextField(
-                            controller: _indicacionesCtrl,
-                            maxLines: 2,
-                            style: GoogleFonts.manrope(
-                              color: ProPalette.textMain,
-                            ),
-                            decoration: const InputDecoration(
-                              labelText: 'Indicaciones',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: _addMedication,
-                        icon: const Icon(PhosphorIconsRegular.plus),
-                        label: const Text('Agregar a la receta'),
+                          );
+                        }).toList(),
                       ),
                     ),
                   ],
-                ),
-              ),
-              const SizedBox(height: 18),
-              if (_medicamentos.isNotEmpty)
-                ProGlassCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Medicacion cargada',
-                        style: GoogleFonts.manrope(
-                          color: ProPalette.textMain,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                        ),
+                  const SizedBox(height: 12),
+
+                  Row(children: [
+                    SizedBox(
+                      width: 90,
+                      child: TextField(
+                        controller: _cantidadCtrl,
+                        keyboardType: TextInputType.number,
+                        style: GoogleFonts.manrope(color: _kText),
+                        decoration: _inp('Cant.'),
                       ),
-                      const SizedBox(height: 12),
-                      ..._medicamentos.asMap().entries.map((entry) {
-                        final index = entry.key;
-                        final med = entry.value;
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(
-                            med['nombre'] ?? '-',
-                            style: GoogleFonts.manrope(
-                              color: ProPalette.textMain,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          subtitle: Text(
-                            med['indicaciones'] ?? '',
-                            style: GoogleFonts.manrope(
-                              color: ProPalette.textMuted,
-                            ),
-                          ),
-                          trailing: IconButton(
-                            onPressed: () {
-                              setState(() => _medicamentos.removeAt(index));
-                            },
-                            icon: const Icon(
-                              PhosphorIconsRegular.trash,
-                              color: Colors.redAccent,
-                            ),
-                          ),
-                        );
-                      }),
-                    ],
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: _indicacionesCtrl,
+                        maxLines: 2,
+                        style: GoogleFonts.manrope(color: _kText),
+                        decoration: _inp('Indicaciones'),
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: 14),
+
+                  // Add button
+                  GestureDetector(
+                    onTap: _addMedication,
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      decoration: BoxDecoration(
+                        color: _kBlue.withOpacity(0.10),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                            color: _kBlue.withOpacity(0.25)),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(PhosphorIconsRegular.plus,
+                              color: _kBlue, size: 15),
+                          const SizedBox(width: 8),
+                          Text('Agregar a la receta',
+                              style: GoogleFonts.manrope(
+                                  color: _kBlue,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700)),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-              const SizedBox(height: 18),
-              ProPrimaryButton(
-                icon: PhosphorIconsRegular.paperPlaneTilt,
-                label: _saving ? 'Emitiendo receta...' : 'Emitir receta',
-                busy: _saving,
-                onTap: _saving ? null : _emitir,
+                ],
               ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 14),
+
+            // ── Medication list ────────────────────────────────────────
+            if (_medicamentos.isNotEmpty)
+              _Card(
+                title: 'Medicación cargada (${_medicamentos.length})',
+                icon: PhosphorIconsRegular.listChecks,
+                iconColor: _kTeal,
+                child: Column(
+                  children: _medicamentos.asMap().entries.map((e) {
+                    final i = e.key;
+                    final med = e.value;
+                    return Container(
+                      margin: EdgeInsets.only(
+                          bottom: i < _medicamentos.length - 1 ? 8 : 0),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF041A22),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: _kTeal.withOpacity(0.12),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(PhosphorIconsRegular.pill,
+                              color: _kTeal, size: 16),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(med['nombre'] ?? '-',
+                                  style: GoogleFonts.manrope(
+                                      color: _kText,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13.5)),
+                              if ((med['indicaciones'] ?? '').isNotEmpty)
+                                Text(med['indicaciones']!,
+                                    style: GoogleFonts.manrope(
+                                        color: _kMuted, fontSize: 12)),
+                            ],
+                          ),
+                        ),
+                        GestureDetector(
+                          onTap: () =>
+                              setState(() => _medicamentos.removeAt(i)),
+                          child: Container(
+                            width: 30,
+                            height: 30,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: Colors.redAccent.withOpacity(0.10),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(PhosphorIconsRegular.trash,
+                                color: Colors.redAccent, size: 15),
+                          ),
+                        ),
+                      ]),
+                    );
+                  }).toList(),
+                ),
+              ),
+
+            const SizedBox(height: 20),
+
+            // ── Emit button ────────────────────────────────────────────
+            _GradientButton(
+              icon: PhosphorIconsRegular.paperPlaneTilt,
+              label: _saving ? 'Emitiendo receta...' : 'Emitir receta',
+              busy: _saving,
+              onTap: _saving ? null : _emitir,
+            ),
+          ],
         ),
       ),
     );
   }
 }
+
+// ─── Shared widgets ───────────────────────────────────────────────────────────
+class _PatientHeader extends StatelessWidget {
+  final RecetarioPaciente paciente;
+  final String eyebrow;
+  final IconData icon;
+  final Color accentColor;
+
+  const _PatientHeader({
+    required this.paciente,
+    required this.eyebrow,
+    required this.icon,
+    required this.accentColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = DocYaColors(DocYaThemeNotifier.instance.value);
+    final initial = paciente.fullName.isEmpty
+        ? 'P'
+        : paciente.fullName[0].toUpperCase();
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+          color: t.surface, borderRadius: BorderRadius.circular(20)),
+      child: Row(children: [
+        Container(
+          width: 50,
+          height: 50,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+                colors: [Color(0xFF00D4A8), Color(0xFF0091FF)]),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Text(initial,
+              style: GoogleFonts.manrope(
+                  color: const Color(0xFF032229),
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800)),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(eyebrow.toUpperCase(),
+                  style: GoogleFonts.manrope(
+                      color: t.textMuted,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.1)),
+              const SizedBox(height: 4),
+              Text(paciente.fullName,
+                  style: GoogleFonts.manrope(
+                      color: t.textMain,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700)),
+              const SizedBox(height: 2),
+              Text(paciente.shortDocument,
+                  style: GoogleFonts.manrope(color: t.textMuted, fontSize: 12.5)),
+            ],
+          ),
+        ),
+        Icon(icon, color: accentColor, size: 20),
+      ]),
+    );
+  }
+}
+
+class _Card extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final Color iconColor;
+  final Widget child;
+
+  const _Card({
+    required this.title,
+    required this.icon,
+    required this.iconColor,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = DocYaColors(DocYaThemeNotifier.instance.value);
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+          color: t.surface, borderRadius: BorderRadius.circular(20)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(icon, color: iconColor, size: 18),
+            const SizedBox(width: 8),
+            Text(title,
+                style: GoogleFonts.manrope(
+                    color: t.textMain,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700)),
+          ]),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Divider(height: 1, color: t.border),
+          ),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _GradientButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+  final bool busy;
+
+  const _GradientButton(
+      {required this.icon,
+      required this.label,
+      this.onTap,
+      this.busy = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 15),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+              colors: [Color(0xFF00D4A8), Color(0xFF0091FF)]),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF00D4A8).withOpacity(0.22),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (busy)
+              const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Color(0xFF032229)))
+            else
+              Icon(icon, color: const Color(0xFF032229), size: 17),
+            const SizedBox(width: 8),
+            Text(label,
+                style: GoogleFonts.manrope(
+                    color: const Color(0xFF032229),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
