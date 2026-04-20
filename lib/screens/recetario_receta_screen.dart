@@ -306,10 +306,9 @@ class _RecetarioRecetaScreenState extends State<RecetarioRecetaScreen> {
                     const SizedBox(height: 8),
                     Container(
                       decoration: BoxDecoration(
-                        color: const Color(0xFF041A22),
+                        color: _kInput,
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                            color: Colors.white.withOpacity(0.08)),
+                        border: Border.all(color: DocYaColors(isDark).border),
                       ),
                       child: Column(
                         children: _sugerencias.take(4).map((item) {
@@ -421,8 +420,9 @@ class _RecetarioRecetaScreenState extends State<RecetarioRecetaScreen> {
                           bottom: i < _medicamentos.length - 1 ? 8 : 0),
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF041A22),
+                        color: _kInput,
                         borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: DocYaColors(isDark).border),
                       ),
                       child: Row(children: [
                         Container(
