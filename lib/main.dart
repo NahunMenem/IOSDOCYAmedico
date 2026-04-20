@@ -1,0 +1,408 @@
+// ==========================================================
+// DOCYA PRO – MAIN DEFINITIVO iOS + ANDROID (ESTABLE)
+// Fix: modal de consulta no se abría al tocar notificación
+// ==========================================================
+
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:google_maps_flutter_android/google_maps_flutter_android.dart';
+import 'package:google_maps_flutter_platform_interface/google_maps_flutter_platform_interface.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'services/background_service.dart';
+import 'utils/local_notifications.dart';
+
+import 'package:docya_pro/theme/docya_theme.dart';
+import 'screens/splash_pro.dart';
+import 'screens/chat_medico_screen.dart';
+import 'widgets/consulta_entrante_modal.dart';
+
+// Navegación global
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
+// ==========================================================
+// 🔔 FCM BACKGROUND HANDLER (NO UI — corre en isolate separado)
+// ==========================================================
+@pragma('vm:entry-point')
+Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  await Firebase.initializeApp();
+
+  if (message.data["tipo"] == "consulta_nueva") {
+    await LocalNotification.show(
+      title: "Nueva consulta entrante",
+      body: "Tenés una consulta para aceptar",
+      payload: jsonEncode(message.data),
+      useConsultaSound: true,
+    );
+  }
+
+  if (message.data["tipo"] == "nuevo_mensaje") {
+    await LocalNotification.show(
+      title: "Nuevo mensaje",
+      body: message.data["mensaje"] ?? "Tenés un mensaje nuevo",
+      payload: jsonEncode(message.data),
+    );
+  }
+}
+
+// ==========================================================
+// 🚀 MAIN
+// ==========================================================
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isAndroid) {
+    final mapsImplementation = GoogleMapsFlutterPlatform.instance;
+    if (mapsImplementation is GoogleMapsFlutterAndroid) {
+      mapsImplementation.useAndroidViewSurface = true;
+    }
+  }
+
+  // 🔔 Notificaciones locales (UNA SOLA VEZ)
+  await LocalNotification.init(
+      onTap: NotificationService.handleLocalNotificationTap);
+
+  // 🔥 Background service (NO rompe iOS)
+  await initializeService();
+
+  // 🔥 Firebase
+  await Firebase.initializeApp();
+  FirebaseMessaging.onBackgroundMessage(
+    _firebaseMessagingBackgroundHandler,
+  );
+
+  runApp(const DocYaApp());
+
+  // 🔔 FCM foreground / tap
+  // IMPORTANTE: se llama DESPUÉS de runApp() para que el navigatorKey
+  // tenga tiempo de registrarse, pero los handlers que necesitan
+  // mostrar UI usan addPostFrameCallback para esperar el primer frame.
+  NotificationService.init();
+}
+
+// ==========================================================
+// APP
+// ==========================================================
+class DocYaApp extends StatelessWidget {
+  const DocYaApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'DocYa Pro',
+      debugShowCheckedModeBanner: false,
+      navigatorKey: navigatorKey,
+      theme: DocYaTheme.light,
+      darkTheme: DocYaTheme.dark,
+      themeMode: ThemeMode.dark,
+      home: const SplashPro(),
+    );
+  }
+}
+
+// ==========================================================
+// 🔔 NOTIFICATION SERVICE (iOS + ANDROID)
+// ==========================================================
+class NotificationService {
+  static final FirebaseMessaging _messaging = FirebaseMessaging.instance;
+  static String? _lastOpenedChatKey;
+  static bool _backgroundConsultaListenerBound = false;
+
+  static Future<bool> _debeIgnorarConsultaNueva(
+    Map<String, dynamic> data,
+  ) async {
+    final consultaId = data["consulta_id"]?.toString();
+    if (consultaId == null || consultaId.isEmpty) return false;
+
+    final prefs = await SharedPreferences.getInstance();
+    final activaId = prefs.getString("consulta_activa_id");
+
+    if (activaId == null || activaId.isEmpty) return false;
+
+    if (activaId == consultaId) {
+      debugPrint(
+        "🔕 Ignorando consulta_nueva repetida para consulta activa=$consultaId",
+      );
+      return true;
+    }
+
+    debugPrint(
+      "🔕 Ignorando consulta_nueva id=$consultaId porque ya hay una consulta activa=$activaId",
+    );
+    return true;
+  }
+
+  static Future<void> init() async {
+    try {
+      final settings = await _messaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+
+      debugPrint("🔔 Permisos FCM: ${settings.authorizationStatus}");
+    } catch (e) {
+      debugPrint("⚠️ No se pudieron pedir permisos FCM: $e");
+    }
+
+    try {
+      final token = await _messaging.getToken();
+      debugPrint("🔑 FCM Token: $token");
+    } catch (e) {
+      debugPrint("⚠️ No se pudo obtener FCM token: $e");
+    }
+
+    final initial = await _messaging.getInitialMessage();
+    if (initial != null) {
+      debugPrint("📩 Push inicial recibido: ${initial.data}");
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Future.delayed(const Duration(milliseconds: 800), () {
+          _handlePush(initial, openedFromNotification: true);
+        });
+      });
+    }
+
+    FirebaseMessaging.onMessage.listen((msg) {
+      debugPrint("📩 Push foreground recibido: ${msg.data}");
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _handlePush(msg);
+      });
+    });
+
+    FirebaseMessaging.onMessageOpenedApp.listen((msg) {
+      debugPrint("📩 Push abierto desde background: ${msg.data}");
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _handlePush(msg, openedFromNotification: true);
+      });
+    });
+
+    _bindBackgroundConsultaListener();
+    await _fixAPNS();
+  }
+
+  static void _bindBackgroundConsultaListener() {
+    if (_backgroundConsultaListenerBound) return;
+    _backgroundConsultaListenerBound = true;
+
+    final service = getBackgroundServiceInstance();
+    service.on("consulta_nueva").listen((data) {
+      debugPrint("📩 Evento consulta_nueva desde background service: $data");
+
+      // Registrar el callback ANTES de cualquier await para no perder
+      // el frame en el que se renderiza la pantalla al volver de background.
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (await _debeIgnorarConsultaNueva(Map<String, dynamic>.from(data))) {
+          return;
+        }
+        final prefs = await SharedPreferences.getInstance();
+        final profesionalId = prefs.getString("medico_id");
+        if (profesionalId == null || profesionalId.isEmpty) {
+          debugPrint("⚠️ No se pudo abrir modal WS: medico_id no disponible");
+          return;
+        }
+        _mostrarModalConReintentos(
+          profesionalId,
+          consultaData: Map<String, dynamic>.from(data),
+        );
+      });
+    });
+  }
+
+  static Future<void> handleLocalNotificationTap(String? payload) async {
+    if (payload == null || payload.isEmpty) return;
+
+    try {
+      final data = jsonDecode(payload) as Map<String, dynamic>;
+      _handlePushData(data, openedFromNotification: true);
+    } catch (e) {
+      debugPrint("⚠️ Payload local inválido: $e");
+    }
+  }
+
+  static Future<void> _openMedicoChat(
+    Map<String, dynamic> data, {
+    int intentos = 0,
+  }) async {
+    final consultaId = int.tryParse(data["consulta_id"]?.toString() ?? "");
+    if (consultaId == null) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    final medicoIdRaw = prefs.getString("medico_id");
+    if (medicoIdRaw == null || medicoIdRaw.isEmpty) return;
+
+    final medicoId = int.tryParse(medicoIdRaw);
+    if (medicoId == null) return;
+
+    final nombre = prefs.getString("medico_nombre") ?? "Paciente";
+    final chatKey = "$consultaId:$medicoId";
+
+    if (_lastOpenedChatKey == chatKey) return;
+    final navigator = navigatorKey.currentState;
+    if (navigator == null) {
+      if (intentos >= 10) {
+        debugPrint("❌ No se pudo abrir el chat: navigator no disponible");
+        return;
+      }
+
+      Future.delayed(const Duration(milliseconds: 300), () {
+        _openMedicoChat(data, intentos: intentos + 1);
+      });
+      return;
+    }
+
+    _lastOpenedChatKey = chatKey;
+
+    navigator.push(
+      MaterialPageRoute(
+        builder: (_) => ChatMedicoScreen(
+          consultaId: consultaId,
+          medicoId: medicoId,
+          nombreMedico: nombre,
+        ),
+      ),
+    );
+
+    Future.delayed(const Duration(seconds: 2), () {
+      if (_lastOpenedChatKey == chatKey) {
+        _lastOpenedChatKey = null;
+      }
+    });
+  }
+
+  // ----------------------------------------------------------
+  // HANDLER UNIFICADO
+  // Todos los casos (app cerrada, background, foreground) pasan
+  // por acá. Cuando llega, el widget tree ya está montado porque
+  // siempre lo llamamos desde addPostFrameCallback.
+  // ----------------------------------------------------------
+  static void _handlePush(
+    RemoteMessage message, {
+    bool openedFromNotification = false,
+  }) {
+    final data = message.data;
+    _handlePushData(data, openedFromNotification: openedFromNotification);
+  }
+
+  static Future<void> _handlePushData(
+    Map<String, dynamic> data, {
+    bool openedFromNotification = false,
+  }) async {
+    debugPrint("🧭 _handlePush: $data");
+
+    // CONSULTA NUEVA
+    if (data["tipo"] == "consulta_nueva") {
+      if (await _debeIgnorarConsultaNueva(data)) {
+        return;
+      }
+
+      final prefs = await SharedPreferences.getInstance();
+      final profesionalId = data["medico_id"] ??
+          data["enfermero_id"] ??
+          prefs.getString("medico_id");
+
+      if (profesionalId == null) {
+        debugPrint("⚠️ Push consulta_nueva sin profesionalId");
+        return;
+      }
+
+      // Solo mostrar banner si el usuario NO viene de tapear la notificación.
+      // Si viene de tap, ya vio el banner; mostrarlo otra vez agrega un delay
+      // innecesario (await) antes de intentar abrir el modal y genera
+      // un segundo banner confuso.
+      if (!openedFromNotification) {
+        await LocalNotification.show(
+          title: "Nueva consulta entrante",
+          body: "Tenés una consulta para aceptar",
+          payload: jsonEncode(data),
+          useConsultaSound: true,
+        );
+      }
+
+      // Mostrar modal usando el context global del navigator.
+      // _mostrarModalConReintentos() maneja el caso en que
+      // el context todavía no esté disponible.
+      _mostrarModalConReintentos(
+        profesionalId.toString(),
+        consultaData: Map<String, dynamic>.from(data),
+      );
+    }
+
+    // NUEVO MENSAJE DE CHAT
+    if (data["tipo"] == "nuevo_mensaje") {
+      if (openedFromNotification) {
+        _openMedicoChat(data);
+        return;
+      }
+
+      await LocalNotification.show(
+        title: "Nuevo mensaje",
+        body: data["mensaje"] ?? "Tenés un mensaje nuevo",
+        payload: jsonEncode(data),
+      );
+    }
+  }
+
+  // ----------------------------------------------------------
+  // MOSTRAR MODAL CON REINTENTOS
+  // Si el context no está disponible todavía (puede pasar con
+  // app cerrada en iOS con splash animado), reintenta hasta
+  // 10 veces con 300ms de intervalo antes de rendirse.
+  // ----------------------------------------------------------
+  static void _mostrarModalConReintentos(
+    String profesionalId, {
+    int intentos = 0,
+    Map<String, dynamic>? consultaData,
+  }) {
+    final ctx = navigatorKey.currentState?.overlay?.context ??
+        navigatorKey.currentContext;
+
+    if (ctx != null) {
+      debugPrint(
+        "🪟 Intentando abrir modal consulta para profesional $profesionalId",
+      );
+      mostrarConsultaEntrante(ctx, profesionalId, consultaData).then((result) {
+        debugPrint("🪟 Resultado mostrarConsultaEntrante: $result");
+      });
+      return;
+    }
+
+    if (intentos >= 10) {
+      debugPrint(
+        "❌ No se pudo mostrar el modal: navigator no disponible tras 10 intentos",
+      );
+      return;
+    }
+
+    debugPrint(
+      "⏳ Navigator aún no disponible, reintento ${intentos + 1}/10...",
+    );
+
+    Future.delayed(const Duration(milliseconds: 300), () {
+      _mostrarModalConReintentos(
+        profesionalId,
+        intentos: intentos + 1,
+        consultaData: consultaData,
+      );
+    });
+  }
+
+  static Future<void> _fixAPNS() async {
+    debugPrint("🍏 Esperando APNS…");
+
+    String? apns = await FirebaseMessaging.instance.getAPNSToken();
+    int retry = 0;
+
+    while (apns == null && retry < 8) {
+      await Future.delayed(const Duration(milliseconds: 500));
+      apns = await FirebaseMessaging.instance.getAPNSToken();
+      retry++;
+    }
+
+    debugPrint("🍏 APNS Token: $apns");
+    debugPrint(
+      "🔥 FCM Token final: ${await FirebaseMessaging.instance.getToken()}",
+    );
+  }
+}

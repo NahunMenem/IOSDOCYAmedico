@@ -1,0 +1,1072 @@
+import 'dart:convert';
+import 'dart:ui';
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
+import '../widgets/docya_snackbar.dart';
+import '../globals.dart';
+import 'chat_medico_screen.dart';
+import 'certificado_screen.dart';
+import 'receta_screen.dart';
+import 'historia_clinica_screen.dart';
+import 'medicacion_plan_screen.dart';
+import 'home_menu.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class UbicacionMedicoManager {
+  final int medicoId;
+  final int consultaId;
+  final String baseUrl;
+
+  StreamSubscription<Position>? _sub;
+
+  UbicacionMedicoManager({
+    required this.medicoId,
+    required this.consultaId,
+    required this.baseUrl,
+  });
+
+  void start() {
+    _sub = Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 5,
+      ),
+    ).listen((pos) async {
+      try {
+        final body = jsonEncode({
+          "lat": pos.latitude,
+          "lng": pos.longitude,
+          "disponible": false,
+        });
+
+        await http.post(
+          Uri.parse("$baseUrl/consultas/$consultaId/ubicacion_medico"),
+          headers: {"Content-Type": "application/json"},
+          body: body,
+        );
+      } catch (e) {
+        debugPrint("❌ Error enviando ubicación: $e");
+      }
+    });
+  }
+
+  void stop() {
+    _sub?.cancel();
+  }
+}
+
+StreamSubscription<Position>? _posSub;
+
+class MedicoEnCasaScreen extends StatefulWidget {
+  final VoidCallback? onFinalizar;
+  final int consultaId;
+  final int medicoId;
+  final String pacienteUuid;
+  final String pacienteNombre;
+  final String direccion;
+  final String motivo;
+  final String telefono;
+  final double lat;
+  final double lng;
+  final UbicacionMedicoManager? ubicacionManager;
+  final String tipo; // medico / enfermero
+  final bool consultaIniciadaInicial;
+
+  const MedicoEnCasaScreen({
+    super.key,
+    required this.tipo,
+    required this.consultaId,
+    required this.medicoId,
+    required this.pacienteUuid,
+    required this.pacienteNombre,
+    required this.direccion,
+    required this.motivo,
+    required this.telefono,
+    required this.lat,
+    required this.lng,
+    this.ubicacionManager,
+    this.onFinalizar,
+    this.consultaIniciadaInicial = false,
+  });
+
+  @override
+  State<MedicoEnCasaScreen> createState() => _MedicoEnCasaScreenState();
+}
+
+class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
+    with TickerProviderStateMixin {
+  late TabController _tabController;
+  bool _consultaIniciada = false;
+  bool _puedeIniciar = false;
+  double? _distancia;
+  UbicacionMedicoManager? _ubicacionManager;
+  bool _pagoConfirmado = false;
+  String _metodoPago = "";
+  int _mensajesNoLeidos = 0;
+  late List<Tab> _tabs;
+  late List<Widget> _tabPages;
+
+  // Paleta de Colores Clinical Etherealism
+  final Color bgBase = const Color(0xFF04151C);
+  final Color bgSurface = const Color(0xFF0D1E25);
+  final Color primaryColor = const Color(0xFF4FDBC8);
+  final Color secondaryColor = const Color(0xFF14B8A6);
+  final Color accentColor = const Color(0xFF71F8E4);
+  final Color textMain = const Color(0xFFD3E5EF);
+  final Color textMuted = const Color(0xFFBBCAC6);
+  final Color textDark = const Color(0xFF00201C);
+
+  final Color glassBg = const Color(0xFF27373F).withOpacity(0.6);
+  final Color glassBorder = const Color(0xFF3C4947).withOpacity(0.15);
+  final Color glassHighlight = const Color(0xFF859490).withOpacity(0.3);
+
+  @override
+  void initState() {
+    super.initState();
+
+    debugPrint("👉 MedicoEnCasaScreen iniciado. TIPO = '${widget.tipo}'");
+    _consultaIniciada = widget.consultaIniciadaInicial;
+
+    _tabs = [];
+    _tabPages = [];
+
+    if (widget.tipo == "medico") {
+      _tabs.add(const Tab(
+        icon: Icon(PhosphorIconsRegular.fileText),
+        text: "Certificado",
+      ));
+      _tabPages.add(
+        _tabBtn(
+          context,
+          "Generar Certificado",
+          PhosphorIconsRegular.fileText,
+          CertificadoScreen(
+            consultaId: widget.consultaId,
+            medicoId: widget.medicoId,
+            pacienteUuid: widget.pacienteUuid,
+            pacienteNombre: widget.pacienteNombre,
+          ),
+        ),
+      );
+
+      _tabs.add(const Tab(
+        icon: Icon(PhosphorIconsRegular.pill),
+        text: "Receta",
+      ));
+      _tabPages.add(
+        _tabBtn(
+          context,
+          "Generar Receta",
+          PhosphorIconsRegular.pill,
+          RecetaScreen(
+            consultaId: widget.consultaId,
+            medicoId: widget.medicoId,
+            pacienteUuid: widget.pacienteUuid,
+            pacienteNombre: widget.pacienteNombre,
+          ),
+        ),
+      );
+
+      _tabs.add(const Tab(
+        icon: Icon(PhosphorIconsRegular.firstAidKit),
+        text: "Medicación",
+      ));
+      _tabPages.add(
+        _tabBtn(
+          context,
+          "Cargar medicación",
+          PhosphorIconsRegular.firstAidKit,
+          MedicacionPlanScreen(
+            consultaId: widget.consultaId,
+            medicoId: widget.medicoId,
+            pacienteUuid: widget.pacienteUuid,
+            pacienteNombre: widget.pacienteNombre,
+          ),
+        ),
+      );
+    }
+
+    _tabs.add(const Tab(
+      icon: Icon(PhosphorIconsRegular.book),
+      text: "Historia",
+    ));
+    _tabPages.add(
+      _tabBtn(
+        context,
+        "Historia Clínica",
+        PhosphorIconsRegular.book,
+        HistoriaClinicaScreen(
+          consultaId: widget.consultaId,
+          medicoId: widget.medicoId,
+          pacienteUuid: widget.pacienteUuid,
+        ),
+      ),
+    );
+
+    _tabController = TabController(length: _tabs.length, vsync: this);
+
+    _posSub = Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 5,
+      ),
+    ).listen((pos) {
+      if (!mounted) return;
+
+      final distancia = Geolocator.distanceBetween(
+        pos.latitude,
+        pos.longitude,
+        widget.lat,
+        widget.lng,
+      );
+
+      setState(() {
+        _distancia = distancia;
+        _puedeIniciar = distancia <= 200;
+      });
+    });
+
+    _ubicacionManager = UbicacionMedicoManager(
+      medicoId: widget.medicoId,
+      consultaId: widget.consultaId,
+      baseUrl: "https://docya-railway-production.up.railway.app",
+    );
+    _ubicacionManager!.start();
+    _verificarPago();
+    _verificarMensajes();
+  }
+
+  Future<void> _verificarPago() async {
+    try {
+      final url = Uri.parse(
+          "https://docya-railway-production.up.railway.app/consultas/${widget.consultaId}/estado_pago");
+      final res = await http.get(url);
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        setState(() {
+          _pagoConfirmado = data["pagado"] ?? false;
+          _metodoPago = data["metodo"] ?? "";
+        });
+      }
+    } catch (e) {
+      debugPrint("⚠️ Error al verificar pago: $e");
+    }
+  }
+
+  Future<void> _verificarMensajes() async {
+    try {
+      final url = Uri.parse(
+          "https://docya-railway-production.up.railway.app/chat/${widget.consultaId}/mensajes_no_leidos?medico_id=${widget.medicoId}");
+      final res = await http.get(url);
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        setState(() => _mensajesNoLeidos = data["no_leidos"] ?? 0);
+      }
+    } catch (e) {
+      debugPrint("⚠️ Error mensajes no leídos: $e");
+    }
+  }
+
+  Future<void> iniciarConsulta() async {
+    try {
+      final url = Uri.parse("$API_URL/consultas/${widget.consultaId}/iniciar");
+      final resp = await http.post(url,
+          headers: {"Content-Type": "application/json"},
+          body: jsonEncode({"medico_id": widget.medicoId}));
+      if (resp.statusCode == 200 && mounted) {
+        setState(() => _consultaIniciada = true);
+        // Flujo nuevo: el modal informa el cierre y vuelve al home.
+        DocYaSnackbar.show(
+          context,
+          title: "✅ Consulta iniciada",
+          message: "Podés comenzar con la atención",
+          type: SnackType.success,
+        );
+      } else {
+        DocYaSnackbar.show(
+          context,
+          title: "⚠️ Error",
+          message: "No se pudo iniciar: ${resp.body}",
+          type: SnackType.error,
+        );
+      }
+    } catch (e) {
+      debugPrint("Error iniciarConsulta: $e");
+      if (!mounted) return;
+      DocYaSnackbar.show(
+        context,
+        title: "Error de conexion",
+        message:
+            "No se pudo iniciar la consulta. Revisa internet e intenta nuevamente.",
+        type: SnackType.error,
+      );
+    }
+  }
+
+  Future<void> marcarEnCamino() async {
+    try {
+      await http.post(
+        Uri.parse("$API_URL/consultas/${widget.consultaId}/encamino"),
+        headers: {"Content-Type": "application/json"},
+        body: jsonEncode({"medico_id": widget.medicoId}),
+      );
+    } catch (e) {
+      debugPrint("Error marcarEnCamino: $e");
+    }
+  }
+
+  Future<void> _mostrarFinalizacionYVolverAlInicio(String nombreUsuario) async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: bgSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: Text(
+          "Consulta finalizada",
+          style: GoogleFonts.manrope(
+            color: textMain,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        content: Text(
+          "Tu consulta fue finalizada correctamente. Vas a volver al inicio.",
+          style: GoogleFonts.manrope(
+            color: textMuted,
+            fontSize: 15,
+            height: 1.4,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(
+              "Continuar",
+              style: GoogleFonts.manrope(
+                color: primaryColor,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted) return;
+    widget.onFinalizar?.call();
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(
+        builder: (_) => HomeMenu(
+          userId: widget.medicoId.toString(),
+          nombreUsuario: nombreUsuario,
+        ),
+      ),
+      (route) => false,
+    );
+  }
+
+  Future<void> finalizarConsulta() async {
+    try {
+      final url =
+          Uri.parse("$API_URL/consultas/${widget.consultaId}/finalizar");
+      final resp = await http.post(url,
+          headers: {"Content-Type": "application/json"},
+          body: jsonEncode({"medico_id": widget.medicoId}));
+
+      if (resp.statusCode == 200 && mounted) {
+        _ubicacionManager?.stop();
+
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove("consulta_activa_id");
+
+        final nombreUsuario = prefs.getString("medico_nombre") ?? "Profesional";
+        await _mostrarFinalizacionYVolverAlInicio(nombreUsuario);
+        return;
+
+        DocYaSnackbar.show(
+          context,
+          title: "✅ Consulta finalizada",
+          message: "Se registró correctamente la finalización",
+          type: SnackType.success,
+        );
+      } else {
+        DocYaSnackbar.show(
+          context,
+          title: "⚠️ Error",
+          message: "No se pudo finalizar: ${resp.body}",
+          type: SnackType.error,
+        );
+      }
+    } catch (e) {
+      debugPrint("Error finalizarConsulta: $e");
+      if (!mounted) return;
+      DocYaSnackbar.show(
+        context,
+        title: "Error de conexion",
+        message:
+            "No se pudo finalizar la consulta. Revisa internet e intenta nuevamente.",
+        type: SnackType.error,
+      );
+    }
+  }
+
+  Future<void> _abrirEnGoogleMaps(String direccion) async {
+    final query = Uri.encodeComponent(direccion);
+    final googleMapsApp = Uri.parse("comgooglemaps://?q=$query");
+    final geoUri = Uri.parse("geo:${widget.lat},${widget.lng}?q=$query");
+    final googleMapsWeb =
+        Uri.parse("https://www.google.com/maps/search/?api=1&query=$query");
+
+    if (await canLaunchUrl(googleMapsApp)) {
+      await launchUrl(googleMapsApp, mode: LaunchMode.externalApplication);
+      return;
+    }
+
+    if (await canLaunchUrl(geoUri)) {
+      await launchUrl(geoUri, mode: LaunchMode.externalApplication);
+      return;
+    }
+
+    if (await canLaunchUrl(googleMapsWeb)) {
+      await launchUrl(googleMapsWeb, mode: LaunchMode.externalApplication);
+      return;
+    }
+
+    if (!mounted) return;
+    DocYaSnackbar.show(
+      context,
+      title: "No se pudo abrir el mapa",
+      message: "Verificá que tengas una app de mapas instalada.",
+      type: SnackType.error,
+    );
+  }
+
+  // ===================================================
+  // 🎨 INTERFAZ - CLINICAL ETHEREALISM
+  // ===================================================
+  @override
+  Widget build(BuildContext context) {
+    return WillPopScope(
+      onWillPop: () async {
+        DocYaSnackbar.show(
+          context,
+          title: "⛔ Acción no permitida",
+          message: "No podés salir hasta finalizar la consulta.",
+          type: SnackType.warning,
+        );
+        return false;
+      },
+      child: Scaffold(
+        extendBodyBehindAppBar: true,
+        backgroundColor: bgBase,
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          title: Image.asset("assets/DOCYAPROBLANCO.png", height: 38),
+          centerTitle: true,
+          backgroundColor: bgBase.withOpacity(0.85),
+          flexibleSpace: ClipRRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+              child: Container(color: Colors.transparent),
+            ),
+          ),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(1.0),
+            child: Container(color: glassBorder, height: 1.0),
+          ),
+          elevation: 0,
+          actions: [
+            Stack(
+              children: [
+                IconButton(
+                  icon: Icon(
+                    PhosphorIconsRegular.chatCircleText,
+                    color: textMain,
+                  ),
+                  onPressed: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ChatMedicoScreen(
+                          consultaId: widget.consultaId,
+                          medicoId: widget.medicoId,
+                          nombreMedico: "Dr. ${widget.medicoId}",
+                        ),
+                      ),
+                    );
+                    _verificarMensajes();
+                  },
+                ),
+                if (_mensajesNoLeidos > 0)
+                  Positioned(
+                    right: 10,
+                    top: 10,
+                    child: Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: secondaryColor,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: secondaryColor.withOpacity(0.5),
+                            blurRadius: 4,
+                          )
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        body: Stack(
+          children: [
+            // Etherealism Background Glows
+            Positioned(
+              top: -100,
+              right: -50,
+              child: Container(
+                width: 400,
+                height: 400,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      secondaryColor.withOpacity(0.12),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              bottom: 100,
+              left: -100,
+              child: Container(
+                width: 400,
+                height: 400,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      primaryColor.withOpacity(0.1),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            // Main Content
+            SafeArea(
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(
+                  children: [
+                    const SizedBox(height: 20),
+                    // Main Glass Card
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(24),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                        child: Container(
+                          padding: const EdgeInsets.all(24),
+                          decoration: BoxDecoration(
+                            color: glassBg,
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(color: glassBorder),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  // Icono Medico
+                                  Container(
+                                    width: 56,
+                                    height: 56,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(16),
+                                      color: primaryColor.withOpacity(0.15),
+                                    ),
+                                    child: Icon(
+                                      PhosphorIconsRegular.user,
+                                      color: primaryColor,
+                                      size: 28,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 6,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color:
+                                                secondaryColor.withOpacity(0.1),
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                            border: Border.all(
+                                                color: secondaryColor
+                                                    .withOpacity(0.2)),
+                                          ),
+                                          child: Text(
+                                            _consultaIniciada
+                                                ? "Consulta en curso"
+                                                : "En domicilio",
+                                            style: GoogleFonts.manrope(
+                                              color: primaryColor,
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 12),
+                                        Text(
+                                          widget.pacienteNombre,
+                                          style: GoogleFonts.manrope(
+                                            color: textMain,
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 24,
+                                            letterSpacing: -0.5,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          widget.tipo == "enfermero"
+                                              ? "Atención de enfermería a domicilio"
+                                              : "Consulta médica a domicilio",
+                                          style: GoogleFonts.manrope(
+                                            color: textMuted,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 20),
+                              Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withOpacity(0.2),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(color: glassBorder),
+                                ),
+                                child: Column(
+                                  children: [
+                                    _infoTile(PhosphorIconsRegular.phone,
+                                        widget.telefono),
+                                    _infoTile(PhosphorIconsRegular.mapPin,
+                                        widget.direccion),
+                                    _infoTile(PhosphorIconsRegular.heart,
+                                        widget.motivo),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              _pagarBadgeInteligente(),
+                              const SizedBox(height: 20),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _gradientButton(
+                                      text: "Maps",
+                                      icon:
+                                          PhosphorIconsRegular.navigationArrow,
+                                      onTap: () =>
+                                          _abrirEnGoogleMaps(widget.direccion),
+                                      colors: [
+                                        Colors.transparent,
+                                        Colors.transparent,
+                                      ],
+                                      isOutline: true,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: _gradientButton(
+                                      text: _puedeIniciar
+                                          ? "Iniciar"
+                                          : "Acérquese",
+                                      icon: PhosphorIconsRegular.playCircle,
+                                      onTap: _puedeIniciar
+                                          ? iniciarConsulta
+                                          : null,
+                                      colors: _puedeIniciar
+                                          ? [primaryColor, secondaryColor]
+                                          : [
+                                              Colors.white.withOpacity(0.1),
+                                              Colors.white.withOpacity(0.05),
+                                            ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (_distancia != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 16),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        PhosphorIconsRegular.ruler,
+                                        color: textMuted,
+                                        size: 18,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        "Distancia actual: ${_distancia!.toStringAsFixed(0)} m",
+                                        style: GoogleFonts.manrope(
+                                          color: textMuted,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ).animate().fadeIn(duration: 500.ms).slideY(begin: 0.2),
+
+                    const SizedBox(height: 32),
+
+                    // === Tabs ===
+                    Theme(
+                      data: Theme.of(context).copyWith(
+                        splashColor: Colors.transparent,
+                        highlightColor: Colors.transparent,
+                      ),
+                      child: TabBar(
+                        controller: _tabController,
+                        labelColor: primaryColor,
+                        unselectedLabelColor: textMuted,
+                        indicatorColor: primaryColor,
+                        indicatorWeight: 3,
+                        indicatorPadding:
+                            const EdgeInsets.symmetric(horizontal: 16),
+                        labelStyle: GoogleFonts.manrope(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                        unselectedLabelStyle: GoogleFonts.manrope(
+                          fontWeight: FontWeight.w500,
+                          fontSize: 14,
+                        ),
+                        tabs: _tabs,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      height: 240,
+                      child: !_consultaIniciada
+                          ? Center(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 24, vertical: 16),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                      color: primaryColor.withOpacity(0.3),
+                                      style: BorderStyle.solid),
+                                  color: primaryColor.withOpacity(0.05),
+                                ),
+                                child: Text(
+                                  "⚠️ Debe iniciar la consulta\nal llegar al domicilio",
+                                  style: GoogleFonts.manrope(
+                                    color: textMuted,
+                                    fontSize: 15,
+                                    height: 1.5,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            )
+                          : TabBarView(
+                              controller: _tabController,
+                              children: _tabPages,
+                            ),
+                    ),
+                    const SizedBox(height: 60), // Space for bottom bar
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        bottomNavigationBar: ClipRRect(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+              decoration: BoxDecoration(
+                color: bgBase.withOpacity(0.85),
+                border: Border(top: BorderSide(color: glassBorder)),
+              ),
+              child: SafeArea(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!_consultaIniciada)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Text(
+                          "Iniciá la consulta para habilitar el cierre.",
+                          style: GoogleFonts.manrope(
+                            color: textMuted,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ElevatedButton.icon(
+                      onPressed: _consultaIniciada ? finalizarConsulta : null,
+                      icon: Icon(
+                        PhosphorIconsRegular.checkCircle,
+                        color: _consultaIniciada ? textDark : Colors.white54,
+                      ),
+                      label: Text(
+                        "Finalizar Consulta",
+                        style: GoogleFonts.manrope(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: _consultaIniciada ? textDark : Colors.white54,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor:
+                            _consultaIniciada ? accentColor : glassBg,
+                        disabledBackgroundColor: Colors.white.withOpacity(0.05),
+                        minimumSize: const Size(double.infinity, 56),
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(999),
+                          side: BorderSide(
+                              color: _consultaIniciada
+                                  ? Colors.transparent
+                                  : glassBorder),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _pagoBadge({required String text, required Color color}) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withOpacity(0.3)),
+      ),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: GoogleFonts.manrope(
+          color: color,
+          fontWeight: FontWeight.w700,
+          fontSize: 14,
+        ),
+      ),
+    );
+  }
+
+  Widget _pagarBadgeInteligente() {
+    if (_pagoConfirmado && _metodoPago == "tarjeta") {
+      return _pagoBadge(
+        text: "💳 Pagado por la app",
+        color: primaryColor,
+      );
+    }
+
+    if (_metodoPago == "efectivo") {
+      return _pagoBadge(
+        text: "💵 Cobro pendiente (efectivo)",
+        color: const Color(0xFFFBBF24), // Ambar
+      );
+    }
+
+    return _pagoBadge(
+      text: "⏳ Procesando pago...",
+      color: textMuted,
+    );
+  }
+
+  Widget _infoTile(IconData icon, String value) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            Icon(icon, color: primaryColor, size: 20),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(value,
+                  style: GoogleFonts.manrope(
+                    color: textMain,
+                    fontSize: 15,
+                  )),
+            ),
+          ],
+        ),
+      );
+
+  Widget _tabBtn(
+      BuildContext context, String text, IconData icon, Widget page) {
+    return Center(
+      child: Container(
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: Colors.transparent,
+          border: Border.all(color: glassBorder),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(24),
+            hoverColor: glassHighlight,
+            splashColor: primaryColor.withOpacity(0.1),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => page),
+            ),
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 24,
+                vertical: 24,
+              ),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    primaryColor.withOpacity(0.1),
+                    Colors.transparent,
+                  ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: primaryColor.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Icon(icon, color: primaryColor, size: 32),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    text,
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.manrope(
+                      color: textMain,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ).animate().fadeIn(duration: 500.ms),
+    );
+  }
+
+  Widget _gradientButton({
+    required String text,
+    required IconData icon,
+    required List<Color> colors,
+    VoidCallback? onTap,
+    bool isOutline = false,
+  }) {
+    final enabled = onTap != null;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 200),
+        opacity: enabled ? 1 : 0.6,
+        child: Container(
+          height: 52,
+          decoration: BoxDecoration(
+            gradient: isOutline ? null : LinearGradient(colors: colors),
+            color: isOutline ? Colors.transparent : null,
+            borderRadius: BorderRadius.circular(999), // pill shape as CSS
+            border: isOutline
+                ? Border.all(color: primaryColor)
+                : (enabled ? null : Border.all(color: glassBorder)),
+            boxShadow: isOutline || !enabled
+                ? []
+                : [
+                    BoxShadow(
+                      color: primaryColor.withOpacity(0.3),
+                      blurRadius: 15,
+                      offset: const Offset(0, 4),
+                    )
+                  ],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                color:
+                    isOutline ? primaryColor : (enabled ? textDark : textMuted),
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                text,
+                style: GoogleFonts.manrope(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                  color: isOutline
+                      ? primaryColor
+                      : (enabled ? textDark : textMuted),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _posSub?.cancel();
+    _ubicacionManager?.stop();
+    _tabController.dispose();
+    super.dispose();
+  }
+}

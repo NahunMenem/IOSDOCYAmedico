@@ -1,0 +1,59 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../screens/MedicoEnCasaScreen.dart';
+import '../screens/consulta_en_camino_screen.dart';
+
+Route<dynamic> buildConsultaRoute({
+  required Map<String, dynamic> data,
+  required String profesionalId,
+}) {
+  final estado = (data["estado"] ?? "").toString();
+  final tipo = (data["tipo"] ?? "medico").toString();
+  final consultaId = int.parse(data["id"].toString());
+  final medicoId = int.parse(profesionalId);
+  final pacienteUuid = (data["paciente_uuid"] ?? "").toString();
+  final pacienteNombre = (data["paciente_nombre"] ?? "Paciente").toString();
+  final direccion = (data["direccion"] ?? "").toString();
+  final telefono = (data["paciente_telefono"] ?? "").toString();
+  final motivo = (data["motivo"] ?? "").toString();
+  final lat = (data["lat"] as num?)?.toDouble() ?? 0;
+  final lng = (data["lng"] as num?)?.toDouble() ?? 0;
+  final tiempoEstimadoMin = (data["tiempo_estimado_min"] as num?)?.toInt();
+
+  final widget = (estado == "aceptada" || estado == "en_camino")
+      ? ConsultaEnCaminoScreen(
+          tipo: tipo,
+          estado: estado,
+          consultaId: consultaId,
+          medicoId: medicoId,
+          pacienteUuid: pacienteUuid,
+          pacienteNombre: pacienteNombre,
+          direccion: direccion,
+          telefono: telefono,
+          motivo: motivo,
+          lat: lat,
+          lng: lng,
+          tiempoEstimadoMin: tiempoEstimadoMin,
+        )
+      : MedicoEnCasaScreen(
+          tipo: tipo,
+          consultaId: consultaId,
+          medicoId: medicoId,
+          pacienteUuid: pacienteUuid,
+          pacienteNombre: pacienteNombre,
+          direccion: direccion,
+          telefono: telefono,
+          motivo: motivo,
+          lat: lat,
+          lng: lng,
+          consultaIniciadaInicial:
+              estado == "en_domicilio" || estado == "en_curso",
+          onFinalizar: () async {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.remove("consulta_activa_id");
+          },
+        );
+
+  return MaterialPageRoute(builder: (_) => widget);
+}

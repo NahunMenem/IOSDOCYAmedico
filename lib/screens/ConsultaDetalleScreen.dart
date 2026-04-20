@@ -1,0 +1,441 @@
+import 'dart:convert';
+import 'dart:ui';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
+
+import '../widgets/pro_ui.dart';
+
+class ConsultaDetalleScreen extends StatefulWidget {
+  final Map<String, dynamic> consulta;
+
+  const ConsultaDetalleScreen({super.key, required this.consulta});
+
+  @override
+  State<ConsultaDetalleScreen> createState() => _ConsultaDetalleScreenState();
+}
+
+class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
+  bool _tieneReceta = false;
+  bool _tieneCertificado = false;
+  bool _loading = false;
+
+  Color _colorEstado(String estado) {
+    switch (estado) {
+      case 'finalizada':
+        return const Color(0xFF22C55E);
+      case 'rechazada':
+        return const Color(0xFFEF4444);
+      case 'en_camino':
+        return const Color(0xFFF97316);
+      case 'en_domicilio':
+        return const Color(0xFF3B82F6);
+      case 'aceptada':
+        return const Color(0xFF14B8A6);
+      default:
+        return Colors.grey.shade600;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _verificarArchivos();
+  }
+
+  Future<void> _verificarArchivos() async {
+    setState(() => _loading = true);
+    try {
+      final pacienteUuid = widget.consulta['paciente_uuid'];
+      final res = await http.get(
+        Uri.parse(
+          'https://docya-railway-production.up.railway.app/pacientes/$pacienteUuid/archivos',
+        ),
+      );
+
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        if (data is List) {
+          for (final a in data) {
+            if (a['url'].toString().contains('/receta')) {
+              _tieneReceta = true;
+            }
+            if (a['url'].toString().contains('/certificado')) {
+              _tieneCertificado = true;
+            }
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Error verificando archivos: $e');
+    }
+    if (!mounted) return;
+    setState(() => _loading = false);
+  }
+
+  Future<void> _abrirEnlace(String url) async {
+    final uri = Uri.parse(url);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudo abrir el enlace')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.consulta;
+    final estado = (c['estado'] ?? 'desconocido').toString();
+    final color = _colorEstado(estado);
+
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        title: Text(
+          'Detalle de Consulta',
+          style: GoogleFonts.manrope(
+            color: ProPalette.textMain,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        centerTitle: true,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+      ),
+      body: ProBackground(
+        child: _loading
+            ? const Center(
+                child: CircularProgressIndicator(color: ProPalette.primary),
+              )
+            : ListView(
+                padding: const EdgeInsets.only(
+                  top: kToolbarHeight + 30,
+                  left: 20,
+                  right: 20,
+                  bottom: 40,
+                ),
+                children: [
+                  _heroCard(c, estado, color)
+                      .animate()
+                      .fadeIn(duration: 380.ms)
+                      .slideY(begin: 0.18),
+                  const SizedBox(height: 18),
+                  _quickMeta(c)
+                      .animate()
+                      .fadeIn(duration: 430.ms)
+                      .slideY(begin: 0.12),
+                  const SizedBox(height: 18),
+                  _sectionCard(
+                    title: 'Informacion de la consulta',
+                    child: Column(
+                      children: [
+                        _infoCard(
+                          icon: Icons.healing,
+                          titulo: 'Motivo',
+                          contenido: (c['motivo'] ?? 'Sin motivo especificado')
+                              .toString(),
+                        ),
+                        _infoCard(
+                          icon: Icons.person,
+                          titulo: 'Paciente',
+                          contenido: (c['paciente_nombre'] ?? 'Desconocido')
+                              .toString(),
+                        ),
+                        _infoCard(
+                          icon: Icons.location_on_outlined,
+                          titulo: 'Direccion',
+                          contenido:
+                              (c['direccion'] ?? 'No disponible').toString(),
+                        ),
+                        _infoCard(
+                          icon: Icons.calendar_today,
+                          titulo: 'Fecha',
+                          contenido: (c['creado_en'] ?? '-').toString(),
+                          last: true,
+                        ),
+                      ],
+                    ),
+                  ).animate().fadeIn(duration: 470.ms).slideY(begin: 0.12),
+                  const SizedBox(height: 24),
+                  if (estado == 'finalizada' &&
+                      (_tieneReceta || _tieneCertificado))
+                    _sectionCard(
+                      title: 'Documentos clinicos',
+                      child: Column(
+                        children: [
+                          if (_tieneReceta)
+                            _botonAccion(
+                              icon: Icons.receipt_long,
+                              label: 'Ver receta medica',
+                              color: const Color(0xFF14B8A6),
+                              onTap: () => _abrirEnlace(
+                                'https://docya-railway-production.up.railway.app/consultas/${c["id"]}/receta',
+                              ),
+                            ),
+                          if (_tieneReceta && _tieneCertificado)
+                            const SizedBox(height: 15),
+                          if (_tieneCertificado)
+                            _botonAccion(
+                              icon: Icons.description_outlined,
+                              label: 'Ver certificado',
+                              color: Colors.blueAccent,
+                              onTap: () => _abrirEnlace(
+                                'https://docya-railway-production.up.railway.app/consultas/${c["id"]}/certificado',
+                              ),
+                            ),
+                        ],
+                      ),
+                    ).animate().fadeIn(duration: 520.ms).slideY(begin: 0.10)
+                  else if (estado == 'finalizada')
+                    const ProEmptyState(
+                      icon: Icons.description_outlined,
+                      title: 'Sin documentos generados',
+                      subtitle:
+                          'Esta consulta todavia no tiene receta ni certificado disponibles.',
+                    ).animate().fadeIn(duration: 520.ms).slideY(begin: 0.10),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _heroCard(Map<String, dynamic> c, String estado, Color color) {
+    return ProGlassCard(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 54,
+                height: 54,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  color: color.withOpacity(0.14),
+                  border: Border.all(color: color.withOpacity(0.26)),
+                ),
+                child: Icon(Icons.info_outline, color: color, size: 26),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const ProEyebrow(text: 'Consulta clinica'),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Consulta #${c["id"] ?? "-"}',
+                      style: GoogleFonts.manrope(
+                        color: ProPalette.textMain,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _statusPill(estado, color),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            (c['motivo'] ?? 'Sin motivo especificado').toString(),
+            style: GoogleFonts.manrope(
+              color: ProPalette.textMuted,
+              fontSize: 14,
+              height: 1.45,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _quickMeta(Map<String, dynamic> c) {
+    return Row(
+      children: [
+        Expanded(
+          child: _metaCard(
+            icon: Icons.person_outline,
+            label: 'Paciente',
+            value: (c['paciente_nombre'] ?? 'Desconocido').toString(),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _metaCard(
+            icon: Icons.calendar_month_outlined,
+            label: 'Fecha',
+            value: (c['creado_en'] ?? '-').toString(),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _metaCard({
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withOpacity(0.08)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: ProPalette.accent, size: 18),
+          const SizedBox(height: 12),
+          Text(
+            label,
+            style: GoogleFonts.manrope(
+              color: ProPalette.textMuted,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.manrope(
+              color: ProPalette.textMain,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionCard({required String title, required Widget child}) {
+    return ProGlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: GoogleFonts.manrope(
+              color: ProPalette.textMain,
+              fontWeight: FontWeight.w800,
+              fontSize: 18,
+            ),
+          ),
+          const SizedBox(height: 16),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Widget _infoCard({
+    required IconData icon,
+    required String titulo,
+    required String contenido,
+    bool last = false,
+  }) {
+    return Container(
+      margin: EdgeInsets.only(bottom: last ? 0 : 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withOpacity(0.08)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: const Color(0xFF14B8A6), size: 24),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  titulo,
+                  style: GoogleFonts.manrope(
+                    color: ProPalette.textMuted,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  contenido,
+                  style: GoogleFonts.manrope(
+                    color: ProPalette.textMain,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15.5,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _botonAccion({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return SizedBox(
+      width: double.infinity,
+      child: ElevatedButton.icon(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: color.withOpacity(0.9),
+          foregroundColor: Colors.white,
+          elevation: 8,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
+        ),
+        onPressed: onTap,
+        icon: Icon(icon, size: 22),
+        label: Text(
+          label,
+          style: GoogleFonts.manrope(
+            fontWeight: FontWeight.bold,
+            fontSize: 16,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _statusPill(String estado, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withOpacity(0.28)),
+      ),
+      child: Text(
+        estado.replaceAll('_', ' ').toUpperCase(),
+        style: GoogleFonts.manrope(
+          color: color,
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.5,
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,15 @@
+/build/ 
+/android/app/build/ 
+.dart_tool/ 
+.idea/ 
+.gradle/ 
+**/intermediates/** 
+**/generated/** 
+.DS_Store
+.flutter-plugins
+.flutter-plugins-dependencies
+.metadata
+google_oauth.json
+android/app/google-services.json
+ios/GoogleService-Info.plist
+ios/Runner/GoogleService-Info.plist
