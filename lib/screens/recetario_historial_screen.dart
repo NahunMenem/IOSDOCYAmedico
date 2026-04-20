@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
@@ -5,8 +6,8 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/recetario_service.dart';
+import '../theme/docya_theme.dart';
 import '../widgets/docya_snackbar.dart';
-import '../widgets/pro_ui.dart';
 
 class RecetarioHistorialScreen extends StatefulWidget {
   const RecetarioHistorialScreen({super.key});
@@ -49,26 +50,17 @@ class _RecetarioHistorialScreenState extends State<RecetarioHistorialScreen> {
 
   Future<void> _openRecipe(RecetarioRecetaResumen receta) async {
     final target = await _recipeUrl(receta);
-
-    final ok = await launchUrl(
-      Uri.parse(target),
-      mode: LaunchMode.externalApplication,
-    );
+    final ok =
+        await launchUrl(Uri.parse(target), mode: LaunchMode.externalApplication);
     if (!ok && mounted) {
-      DocYaSnackbar.show(
-        context,
-        title: 'Historial',
-        message: 'No se pudo abrir la receta.',
-        type: SnackType.error,
-      );
+      DocYaSnackbar.show(context, title: 'Historial',
+          message: 'No se pudo abrir la receta.', type: SnackType.error);
     }
   }
 
   Future<String> _recipeUrl(RecetarioRecetaResumen receta) async {
     final direct = (receta.htmlUrl ?? receta.pdfUrl)?.trim();
-    if ((direct ?? '').isNotEmpty) {
-      return direct!;
-    }
+    if ((direct ?? '').isNotEmpty) return direct!;
     return await RecetarioService.instance.recetaHtmlUrl(receta.id);
   }
 
@@ -79,34 +71,26 @@ class _RecetarioHistorialScreenState extends State<RecetarioHistorialScreen> {
   }
 
   Future<void> _shareRecipe(
-    BuildContext buttonContext,
-    RecetarioRecetaResumen receta,
-  ) async {
+      BuildContext buttonContext, RecetarioRecetaResumen receta) async {
     final box = buttonContext.findRenderObject() as RenderBox?;
     final url = await _recipeUrl(receta);
-    await SharePlus.instance.share(
-      ShareParams(
-        text: _shareText(receta, url),
-        subject: 'Receta DocYa',
-        title: 'Compartir receta',
-        sharePositionOrigin:
-            box == null ? null : box.localToGlobal(Offset.zero) & box.size,
-      ),
-    );
+    await SharePlus.instance.share(ShareParams(
+      text: _shareText(receta, url),
+      subject: 'Receta DocYa',
+      title: 'Compartir receta',
+      sharePositionOrigin:
+          box == null ? null : box.localToGlobal(Offset.zero) & box.size,
+    ));
   }
 
   Future<void> _shareByWhatsApp(RecetarioRecetaResumen receta) async {
     final url = await _recipeUrl(receta);
     final text = Uri.encodeComponent(_shareText(receta, url));
-    final uri = Uri.parse('https://wa.me/?text=$text');
-    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    final ok = await launchUrl(Uri.parse('https://wa.me/?text=$text'),
+        mode: LaunchMode.externalApplication);
     if (!ok && mounted) {
-      DocYaSnackbar.show(
-        context,
-        title: 'WhatsApp',
-        message: 'No se pudo abrir WhatsApp para compartir la receta.',
-        type: SnackType.error,
-      );
+      DocYaSnackbar.show(context, title: 'WhatsApp',
+          message: 'No se pudo abrir WhatsApp.', type: SnackType.error);
     }
   }
 
@@ -114,256 +98,108 @@ class _RecetarioHistorialScreenState extends State<RecetarioHistorialScreen> {
     final url = await _recipeUrl(receta);
     final subject = Uri.encodeComponent('Receta DocYa');
     final body = Uri.encodeComponent(_shareText(receta, url));
-    final uri = Uri.parse('mailto:?subject=$subject&body=$body');
-    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    final ok = await launchUrl(Uri.parse('mailto:?subject=$subject&body=$body'),
+        mode: LaunchMode.externalApplication);
     if (!ok && mounted) {
-      DocYaSnackbar.show(
-        context,
-        title: 'Correo',
-        message: 'No se pudo abrir la app de correo.',
-        type: SnackType.error,
-      );
+      DocYaSnackbar.show(context, title: 'Correo',
+          message: 'No se pudo abrir la app de correo.', type: SnackType.error);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: DocYaThemeNotifier.instance,
+      builder: (context, isDark, _) => _buildScaffold(context, isDark),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context, bool isDark) {
+    final _kBg      = DocYaColors(isDark).bg;
+    final _kSurface = DocYaColors(isDark).surface;
+    final _kTeal    = DocYaColors(isDark).teal;
+    final _kGreen   = DocYaColors(isDark).green;
+    final _kRed     = DocYaColors(isDark).red;
+    final _kText    = DocYaColors(isDark).textMain;
+    final _kMuted   = DocYaColors(isDark).textMuted;
+    final validas = _recetas.where((r) => r.estado == 'valida').length;
+    final anuladas = _recetas.length - validas;
+
     return Scaffold(
-      backgroundColor: ProPalette.bgBase,
+      backgroundColor: _kBg,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        foregroundColor: ProPalette.textMain,
-        title: Text(
-          'Historial de recetas',
-          style: GoogleFonts.manrope(fontWeight: FontWeight.w800),
-        ),
+        foregroundColor: _kText,
+        title: Text('Historial de recetas',
+            style: GoogleFonts.manrope(fontWeight: FontWeight.w800)),
       ),
-      body: ProBackground(
-        child: SafeArea(
-          child: RefreshIndicator(
-            color: ProPalette.primary,
-            backgroundColor: ProPalette.bgSurface,
-            onRefresh: _load,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-              children: [
-                const ProHeroCard(
-                  icon: PhosphorIconsRegular.clockCounterClockwise,
-                  eyebrow: 'Recetario',
-                  title: 'Historial de recetas',
-                  subtitle:
-                      'Consulta las recetas emitidas y revisa rapidamente su estado desde DocYa Pro.',
-                ),
-                const SizedBox(height: 18),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    _MetaBadge(
+      body: SafeArea(
+        child: RefreshIndicator(
+          color: _kTeal,
+          backgroundColor: _kSurface,
+          onRefresh: _load,
+          child: ListView(
+            physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics()),
+            padding: const EdgeInsets.fromLTRB(18, 6, 18, 32),
+            children: [
+              // ── Header ────────────────────────────────────────────────
+              _SectionHeader(
+                icon: PhosphorIconsRegular.clockCounterClockwise,
+                iconColor: _kTeal,
+                eyebrow: 'Recetario',
+                title: 'Historial de recetas',
+                subtitle: 'Recetas emitidas y su estado actual',
+              ),
+              const SizedBox(height: 16),
+
+              // ── Stats row ─────────────────────────────────────────────
+              if (!_loading)
+                Row(children: [
+                  _StatBadge(
                       icon: PhosphorIconsRegular.files,
                       label: '${_recetas.length} recetas',
-                    ),
-                    _MetaBadge(
+                      color: _kTeal),
+                  const SizedBox(width: 8),
+                  _StatBadge(
                       icon: PhosphorIconsRegular.checkCircle,
-                      label:
-                          '${_recetas.where((r) => r.estado == 'valida').length} validas',
-                    ),
-                    _MetaBadge(
+                      label: '$validas válidas',
+                      color: _kGreen),
+                  const SizedBox(width: 8),
+                  _StatBadge(
                       icon: PhosphorIconsRegular.xCircle,
-                      label:
-                          '${_recetas.where((r) => r.estado != 'valida').length} anuladas',
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                if (_loading)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 72),
-                    child: Center(
-                      child: CircularProgressIndicator(
-                        color: ProPalette.primary,
-                      ),
-                    ),
-                  )
-                else if (_recetas.isEmpty)
-                  const ProEmptyState(
-                    icon: PhosphorIconsRegular.files,
-                    title: 'Sin recetas emitidas',
-                    subtitle:
-                        'Cuando emitas recetas desde la app, apareceran aca con su estado.',
-                  )
-                else
-                  ..._recetas.map(
-                    (receta) => Padding(
+                      label: '$anuladas anuladas',
+                      color: _kRed),
+                ]),
+
+              const SizedBox(height: 16),
+
+              // ── Content ───────────────────────────────────────────────
+              if (_loading)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 72),
+                  child: Center(child: CircularProgressIndicator(color: _kTeal)),
+                )
+              else if (_recetas.isEmpty)
+                _EmptyState(
+                  icon: PhosphorIconsRegular.files,
+                  title: 'Sin recetas emitidas',
+                  subtitle:
+                      'Cuando emitas recetas desde la app, aparecerán acá con su estado.',
+                )
+              else
+                ..._recetas.map((r) => Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: ProGlassCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  height: 42,
-                                  width: 42,
-                                  decoration: BoxDecoration(
-                                    color: (receta.estado == 'valida'
-                                            ? const Color(0xFF22C55E)
-                                            : const Color(0xFFEF4444))
-                                        .withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                  child: Icon(
-                                    receta.estado == 'valida'
-                                        ? PhosphorIconsRegular.checkCircle
-                                        : PhosphorIconsRegular.xCircle,
-                                    color: receta.estado == 'valida'
-                                        ? const Color(0xFF22C55E)
-                                        : const Color(0xFFEF4444),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        receta.cuir?.isNotEmpty == true
-                                            ? 'CUIR ${receta.cuir}'
-                                            : 'Receta #${receta.id}',
-                                        style: GoogleFonts.manrope(
-                                          color: ProPalette.textMuted,
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: 0.6,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        receta.paciente,
-                                        style: GoogleFonts.manrope(
-                                          color: ProPalette.textMain,
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 16,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        receta.documento,
-                                        style: GoogleFonts.manrope(
-                                          color: ProPalette.textMuted,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Text(
-                                  receta.estado.toUpperCase(),
-                                  style: GoogleFonts.manrope(
-                                    color: receta.estado == 'valida'
-                                        ? const Color(0xFF22C55E)
-                                        : const Color(0xFFEF4444),
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-                            Text(
-                              (receta.diagnostico ?? 'Sin diagnostico'),
-                              style: GoogleFonts.manrope(
-                                color: ProPalette.textMain,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                _InfoPill(
-                                  icon: PhosphorIconsRegular.calendarBlank,
-                                  label: receta.fecha ?? 'Sin fecha disponible',
-                                ),
-                                _InfoPill(
-                                  icon: PhosphorIconsRegular.identificationCard,
-                                  label: receta.documento,
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-                            SizedBox(
-                              width: double.infinity,
-                              child: Wrap(
-                                spacing: 10,
-                                runSpacing: 10,
-                                children: [
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: OutlinedButton.icon(
-                                      onPressed: () => _openRecipe(receta),
-                                      icon: const Icon(
-                                        PhosphorIconsRegular.arrowSquareOut,
-                                      ),
-                                      label: const Text('Abrir receta'),
-                                    ),
-                                  ),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: OutlinedButton.icon(
-                                          onPressed: () =>
-                                              _shareByWhatsApp(receta),
-                                          icon: const Icon(
-                                            PhosphorIconsRegular.whatsappLogo,
-                                          ),
-                                          label: const Text('WhatsApp'),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: OutlinedButton.icon(
-                                          onPressed: () =>
-                                              _shareByEmail(receta),
-                                          icon: const Icon(
-                                            PhosphorIconsRegular.envelopeSimple,
-                                          ),
-                                          label: const Text('Correo'),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  Builder(
-                                    builder: (buttonContext) {
-                                      return SizedBox(
-                                        width: double.infinity,
-                                        child: FilledButton.icon(
-                                          onPressed: () => _shareRecipe(
-                                            buttonContext,
-                                            receta,
-                                          ),
-                                          icon: const Icon(
-                                            PhosphorIconsRegular.shareNetwork,
-                                          ),
-                                          label: const Text('Compartir'),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+                      child: _RecetaCard(
+                        receta: r,
+                        onOpen: () => _openRecipe(r),
+                        onWhatsApp: () => _shareByWhatsApp(r),
+                        onEmail: () => _shareByEmail(r),
+                        onShare: (ctx) => _shareRecipe(ctx, r),
                       ),
-                    ),
-                  ),
-              ],
-            ),
+                    )),
+            ],
           ),
         ),
       ),
@@ -371,35 +207,196 @@ class _RecetarioHistorialScreenState extends State<RecetarioHistorialScreen> {
   }
 }
 
-class _MetaBadge extends StatelessWidget {
-  final IconData icon;
-  final String label;
+// ─── Receta card ──────────────────────────────────────────────────────────────
+class _RecetaCard extends StatelessWidget {
+  final RecetarioRecetaResumen receta;
+  final VoidCallback onOpen;
+  final VoidCallback onWhatsApp;
+  final VoidCallback onEmail;
+  final void Function(BuildContext) onShare;
 
-  const _MetaBadge({
-    required this.icon,
-    required this.label,
+  const _RecetaCard({
+    required this.receta,
+    required this.onOpen,
+    required this.onWhatsApp,
+    required this.onEmail,
+    required this.onShare,
   });
 
   @override
   Widget build(BuildContext context) {
+    final t = DocYaColors(DocYaThemeNotifier.instance.value);
+    final _kSurface = t.surface;
+    final _kMuted   = t.textMuted;
+    final _kText    = t.textMain;
+    final _kTeal    = t.teal;
+    final _kGreen   = t.green;
+    final _kRed     = t.red;
+    final isValida = receta.estado == 'valida';
+    final statusColor = isValida ? _kGreen : _kRed;
+    final statusIcon = isValida
+        ? PhosphorIconsRegular.checkCircle
+        : PhosphorIconsRegular.xCircle;
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        color: _kSurface,
+        borderRadius: BorderRadius.circular(20),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 14, color: ProPalette.primary),
-          const SizedBox(width: 8),
+          // ── Header ──────────────────────────────────────────────────
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: statusColor.withOpacity(0.13),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: statusColor.withOpacity(0.22)),
+                ),
+                child: Icon(statusIcon, color: statusColor, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      receta.cuir?.isNotEmpty == true
+                          ? 'CUIR ${receta.cuir}'
+                          : 'RECETA #${receta.id}',
+                      style: GoogleFonts.manrope(
+                          color: _kMuted,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.7),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      receta.paciente,
+                      style: GoogleFonts.manrope(
+                          color: _kText,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(receta.documento,
+                        style: GoogleFonts.manrope(
+                            color: _kMuted, fontSize: 12.5)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: statusColor.withOpacity(0.13),
+                  borderRadius: BorderRadius.circular(999),
+                  border:
+                      Border.all(color: statusColor.withOpacity(0.28)),
+                ),
+                child: Text(
+                  receta.estado.toUpperCase(),
+                  style: GoogleFonts.manrope(
+                      color: statusColor,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6),
+                ),
+              ),
+            ],
+          ),
+
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Divider(
+                height: 1, color: _kMuted.withOpacity(0.15)),
+          ),
+
+          // ── Diagnostico ─────────────────────────────────────────────
           Text(
-            label,
+            receta.diagnostico ?? 'Sin diagnóstico',
             style: GoogleFonts.manrope(
-              color: ProPalette.textMain,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
+                color: _kText,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                height: 1.4),
+          ),
+          const SizedBox(height: 10),
+
+          // ── Date ────────────────────────────────────────────────────
+          if ((receta.fecha ?? '').isNotEmpty)
+            Row(children: [
+              Icon(PhosphorIconsRegular.calendarBlank,
+                  color: _kMuted, size: 13),
+              const SizedBox(width: 6),
+              Text(receta.fecha!,
+                  style: GoogleFonts.manrope(
+                      color: _kMuted, fontSize: 12.5)),
+            ]),
+
+          const SizedBox(height: 16),
+
+          // ── Abrir receta ─────────────────────────────────────────────
+          _OutlineBtn(
+            icon: PhosphorIconsRegular.arrowSquareOut,
+            label: 'Abrir receta',
+            color: _kTeal,
+            onTap: onOpen,
+          ),
+          const SizedBox(height: 8),
+
+          // ── WhatsApp + Correo ────────────────────────────────────────
+          Row(children: [
+            Expanded(
+                child: _OutlineBtn(
+                    icon: PhosphorIconsRegular.whatsappLogo,
+                    label: 'WhatsApp',
+                    color: const Color(0xFF25D366),
+                    onTap: onWhatsApp)),
+            const SizedBox(width: 8),
+            Expanded(
+                child: _OutlineBtn(
+                    icon: PhosphorIconsRegular.envelopeSimple,
+                    label: 'Correo',
+                    color: _kMuted,
+                    onTap: onEmail)),
+          ]),
+          const SizedBox(height: 8),
+
+          // ── Compartir ────────────────────────────────────────────────
+          Builder(
+            builder: (ctx) => GestureDetector(
+              onTap: () => onShare(ctx),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                      colors: [Color(0xFF00D4A8), Color(0xFF0091FF)]),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(PhosphorIconsRegular.shareNetwork,
+                        color: Color(0xFF032229), size: 16),
+                    const SizedBox(width: 8),
+                    Text('Compartir',
+                        style: GoogleFonts.manrope(
+                            color: const Color(0xFF032229),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800)),
+                  ],
+                ),
+              ),
             ),
           ),
         ],
@@ -408,39 +405,168 @@ class _MetaBadge extends StatelessWidget {
   }
 }
 
-class _InfoPill extends StatelessWidget {
+// ─── Shared widgets ───────────────────────────────────────────────────────────
+class _SectionHeader extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final String eyebrow;
+  final String title;
+  final String subtitle;
+
+  const _SectionHeader({
+    required this.icon,
+    required this.iconColor,
+    required this.eyebrow,
+    required this.title,
+    required this.subtitle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = DocYaColors(DocYaThemeNotifier.instance.value);
+    final _kSurface = t.surface;
+    final _kMuted   = t.textMuted;
+    final _kText    = t.textMain;
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+          color: _kSurface, borderRadius: BorderRadius.circular(20)),
+      child: Row(children: [
+        Container(
+          width: 46,
+          height: 46,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: iconColor.withOpacity(0.13),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Icon(icon, color: iconColor, size: 22),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(eyebrow.toUpperCase(),
+                  style: GoogleFonts.manrope(
+                      color: _kMuted,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.1)),
+              const SizedBox(height: 4),
+              Text(title,
+                  style: GoogleFonts.manrope(
+                      color: _kText,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700)),
+              const SizedBox(height: 2),
+              Text(subtitle,
+                  style:
+                      GoogleFonts.manrope(color: _kMuted, fontSize: 12)),
+            ],
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _StatBadge extends StatelessWidget {
   final IconData icon;
   final String label;
+  final Color color;
 
-  const _InfoPill({
-    required this.icon,
-    required this.label,
-  });
+  const _StatBadge(
+      {required this.icon, required this.label, required this.color});
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
+        color: color.withOpacity(0.10),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        border: Border.all(color: color.withOpacity(0.22)),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: ProPalette.textMuted),
-          const SizedBox(width: 6),
-          Text(
-            label,
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 13, color: color),
+        const SizedBox(width: 6),
+        Text(label,
             style: GoogleFonts.manrope(
-              color: ProPalette.textMuted,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
+                color: color, fontSize: 12, fontWeight: FontWeight.w700)),
+      ]),
+    );
+  }
+}
+
+class _OutlineBtn extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _OutlineBtn(
+      {required this.icon,
+      required this.label,
+      required this.color,
+      required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: color.withOpacity(0.25)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: color, size: 15),
+            const SizedBox(width: 7),
+            Text(label,
+                style: GoogleFonts.manrope(
+                    color: color,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700)),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  const _EmptyState(
+      {required this.icon, required this.title, required this.subtitle});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = DocYaColors(DocYaThemeNotifier.instance.value);
+    final _kMuted = t.textMuted;
+    final _kText  = t.textMain;
+    return Container(
+      padding: const EdgeInsets.all(32),
+      child: Column(children: [
+        Icon(icon, size: 48, color: _kMuted.withOpacity(0.5)),
+        const SizedBox(height: 16),
+        Text(title,
+            style: GoogleFonts.manrope(
+                color: _kText, fontSize: 16, fontWeight: FontWeight.w700),
+            textAlign: TextAlign.center),
+        const SizedBox(height: 8),
+        Text(subtitle,
+            style: GoogleFonts.manrope(color: _kMuted, fontSize: 13, height: 1.5),
+            textAlign: TextAlign.center),
+      ]),
     );
   }
 }
