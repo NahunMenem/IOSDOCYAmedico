@@ -9,6 +9,7 @@ import '../services/recetario_service.dart';
 import '../theme/docya_theme.dart';
 import '../widgets/docya_snackbar.dart';
 import '../widgets/pro_ui.dart';
+import 'recetario_certificados_historial_screen.dart';
 import 'recetario_historial_screen.dart';
 import 'recetario_pacientes_screen.dart';
 
@@ -164,6 +165,14 @@ class _HerramientasScreenState extends State<HerramientasScreen> {
   Future<void> _goToHistorial() async {
     await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const RecetarioHistorialScreen()),
+    );
+    if (mounted) await _cargarDashboard();
+  }
+
+  Future<void> _goToHistorialCertificados() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+          builder: (_) => const RecetarioCertificadosHistorialScreen()),
     );
     if (mounted) await _cargarDashboard();
   }
@@ -507,6 +516,13 @@ class _HerramientasScreenState extends State<HerramientasScreen> {
         title: 'Historial de recetas',
         subtitle: 'Revisa recetas emitidas y sus estados',
         onTap: _goToHistorial,
+      ),
+      (
+        icon: PhosphorIconsRegular.fileText,
+        color: t.green,
+        title: 'Historial de certificados',
+        subtitle: 'Revisa certificados emitidos y compártelos',
+        onTap: _goToHistorialCertificados,
       ),
     ];
 
