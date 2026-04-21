@@ -201,6 +201,48 @@ class RecetarioRecetaResumen {
   }
 }
 
+class RecetarioCertificadoResumen {
+  final int id;
+  final String tipoCertificado;
+  final String tipoLabel;
+  final String? diagnostico;
+  final int? reposoDias;
+  final String? fecha;
+  final String paciente;
+  final String documento;
+
+  const RecetarioCertificadoResumen({
+    required this.id,
+    required this.tipoCertificado,
+    required this.tipoLabel,
+    this.diagnostico,
+    this.reposoDias,
+    this.fecha,
+    required this.paciente,
+    required this.documento,
+  });
+
+  factory RecetarioCertificadoResumen.fromJson(Map<String, dynamic> json) {
+    String? clean(dynamic value) {
+      final raw = (value ?? '').toString().trim();
+      return raw.isEmpty ? null : raw;
+    }
+
+    return RecetarioCertificadoResumen(
+      id: int.tryParse(json['id'].toString()) ?? 0,
+      tipoCertificado: (json['tipo_certificado'] ?? '').toString(),
+      tipoLabel: (json['tipo_label'] ?? 'Certificado').toString(),
+      diagnostico: clean(json['diagnostico']),
+      reposoDias: json['reposo_dias'] == null
+          ? null
+          : int.tryParse(json['reposo_dias'].toString()),
+      fecha: clean(json['fecha']),
+      paciente: (json['paciente'] ?? 'Paciente').toString(),
+      documento: (json['documento'] ?? '-').toString(),
+    );
+  }
+}
+
 class RecetarioMedicamento {
   final int id;
   final String nombreComercial;
@@ -518,6 +560,31 @@ class RecetarioService {
             (item) => item.map((key, value) => MapEntry(key.toString(), value)))
         .map(RecetarioRecetaResumen.fromJson)
         .toList();
+  }
+
+  Future<List<RecetarioCertificadoResumen>> listarCertificados() async {
+    final token = await _getMedicoToken();
+    final response = await http.get(
+      Uri.parse('$API_URL/recetario/certificados'),
+      headers: _headers(token),
+    );
+    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode != 200) {
+      throw Exception(body['detail'] ?? 'No se pudo cargar el historial.');
+    }
+
+    return ((body['certificados'] as List<dynamic>? ?? const []))
+        .whereType<Map>()
+        .map(
+            (item) => item.map((key, value) => MapEntry(key.toString(), value)))
+        .map(RecetarioCertificadoResumen.fromJson)
+        .toList();
+  }
+
+  Future<String> certificadoHtmlUrl(int certificadoId) async {
+    final token = await _getMedicoToken();
+    return _buildHtmlUrlWithToken(
+        '$API_URL/recetario/certificados/$certificadoId/html', token);
   }
 
   List<String> _splitNombreCompleto(String fullName) {
