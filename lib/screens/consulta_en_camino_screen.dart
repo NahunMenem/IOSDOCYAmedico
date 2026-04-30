@@ -397,6 +397,38 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
     );
   }
 
+  String get _telefonoPaciente {
+    final telefono = widget.telefono.trim();
+    return telefono.isEmpty ? "Sin numero cargado" : telefono;
+  }
+
+  Future<void> _llamarPaciente() async {
+    final telefono = widget.telefono.trim();
+    if (telefono.isEmpty) {
+      DocYaSnackbar.show(
+        context,
+        title: "Telefono no disponible",
+        message: "El paciente no tiene un numero cargado.",
+        type: SnackType.error,
+      );
+      return;
+    }
+
+    final phoneUri = Uri(scheme: "tel", path: telefono);
+    if (await canLaunchUrl(phoneUri)) {
+      await launchUrl(phoneUri, mode: LaunchMode.externalApplication);
+      return;
+    }
+
+    if (!mounted) return;
+    DocYaSnackbar.show(
+      context,
+      title: "No se pudo llamar",
+      message: "Verifica que el dispositivo pueda realizar llamadas.",
+      type: SnackType.error,
+    );
+  }
+
   Future<void> _llegueAlDomicilio() async {
     if (_cargandoLlegada) return;
 
@@ -820,6 +852,15 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
                               _pagoBadgeInteligente(),
                               const SizedBox(height: 10),
                               _infoBanner(
+                                icon: PhosphorIconsRegular.phone,
+                                title: "Telefono del paciente",
+                                subtitle: _telefonoPaciente,
+                                borderColor: primaryColor.withOpacity(0.24),
+                                bgColor: primaryColor.withOpacity(0.06),
+                                iconColor: primaryColor,
+                              ),
+                              const SizedBox(height: 10),
+                              _infoBanner(
                                 icon: PhosphorIconsRegular.warning,
                                 title: "Al llegar, iniciá la consulta",
                                 subtitle:
@@ -839,6 +880,38 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
                                   "Chat con el paciente",
                                   style: GoogleFonts.manrope(
                                     color: textMain,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(double.infinity, 48),
+                                  side: BorderSide(
+                                      color: Colors.white.withOpacity(0.14)),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(18),
+                                  ),
+                                  backgroundColor:
+                                      Colors.white.withOpacity(0.02),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              OutlinedButton.icon(
+                                onPressed: widget.telefono.trim().isEmpty
+                                    ? null
+                                    : _llamarPaciente,
+                                icon: Icon(
+                                  PhosphorIconsRegular.phoneCall,
+                                  color: widget.telefono.trim().isEmpty
+                                      ? textMuted.withOpacity(0.55)
+                                      : textMain,
+                                ),
+                                label: Text(
+                                  "Llamar al paciente",
+                                  style: GoogleFonts.manrope(
+                                    color: widget.telefono.trim().isEmpty
+                                        ? textMuted.withOpacity(0.55)
+                                        : textMain,
                                     fontSize: 13,
                                     fontWeight: FontWeight.w700,
                                   ),
