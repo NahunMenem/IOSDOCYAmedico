@@ -4,12 +4,30 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../screens/MedicoEnCasaScreen.dart';
 import '../screens/consulta_en_camino_screen.dart';
 
+String _normalizarTipoProfesional(Map<String, dynamic> data) {
+  final raw = (data["profesional_tipo"] ??
+          data["tipo_profesional"] ??
+          data["medico_tipo"] ??
+          data["tipo"] ??
+          "medico")
+      .toString()
+      .toLowerCase()
+      .trim();
+
+  if (raw.contains("enfer")) return "enfermero";
+  if (raw.contains("med") || raw.contains("doctor") || raw == "dr") {
+    return "medico";
+  }
+
+  return "medico";
+}
+
 Route<dynamic> buildConsultaRoute({
   required Map<String, dynamic> data,
   required String profesionalId,
 }) {
   final estado = (data["estado"] ?? "").toString();
-  final tipo = (data["tipo"] ?? "medico").toString();
+  final tipo = _normalizarTipoProfesional(data);
   final consultaId = int.parse(data["id"].toString());
   final medicoId = int.parse(profesionalId);
   final pacienteUuid = (data["paciente_uuid"] ?? "").toString();

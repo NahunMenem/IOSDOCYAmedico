@@ -28,6 +28,26 @@ class HomeMenu extends StatefulWidget {
 
 class _HomeMenuState extends State<HomeMenu> {
   int _selectedIndex = 0;
+  String _tipoProfesional = 'medico';
+
+  bool get _esMedico {
+    final tipo = _tipoProfesional.toLowerCase().trim();
+    return tipo.contains('med') || tipo.contains('doctor') || tipo == 'dr';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _cargarTipoProfesional();
+  }
+
+  Future<void> _cargarTipoProfesional() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _tipoProfesional = prefs.getString('medico_tipo') ?? 'medico';
+    });
+  }
 
   Future<bool> _estaDisponible() async {
     final prefs = await SharedPreferences.getInstance();
@@ -56,6 +76,16 @@ class _HomeMenuState extends State<HomeMenu> {
   }
 
   Future<void> _onItemTapped(int index) async {
+    if (index == 2 && !_esMedico) {
+      DocYaSnackbar.show(
+        context,
+        title: 'Acceso medico',
+        message: 'El recetario digital esta disponible solo para medicos.',
+        type: SnackType.warning,
+      );
+      return;
+    }
+
     final activo = await _estaDisponible();
     if (activo && index != 0) {
       _bloquearNavegacion();

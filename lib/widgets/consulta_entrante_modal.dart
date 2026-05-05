@@ -36,6 +36,24 @@ int _segundosRestantesDesdeExpira(dynamic expiraEn, {int fallback = 30}) {
   return (diffMs / 1000).ceil();
 }
 
+String _normalizarTipoProfesional(Map<String, dynamic> datos) {
+  final raw = (datos['profesional_tipo'] ??
+          datos['tipo_profesional'] ??
+          datos['medico_tipo'] ??
+          datos['tipo'] ??
+          'medico')
+      .toString()
+      .toLowerCase()
+      .trim();
+
+  if (raw.contains('enfer')) return 'enfermero';
+  if (raw.contains('med') || raw.contains('doctor') || raw == 'dr') {
+    return 'medico';
+  }
+
+  return 'medico';
+}
+
 void _resetModalConsultaGuard() {
   _modalConsultaAbierto = false;
   _modalConsultaAbiertoDesde = null;
@@ -192,8 +210,8 @@ Future<bool?> mostrarConsultaEntrante(
 
     if (consultaPrevia != null && consultaPrevia['consulta_id'] != null) {
       final consultaId = consultaPrevia['consulta_id'];
-      final payloadCompleto = (consultaPrevia['paciente_nombre'] != null ||
-              consultaPrevia['direccion'] != null ||
+      final payloadCompleto = (consultaPrevia['paciente_nombre'] != null &&
+              consultaPrevia['direccion'] != null &&
               consultaPrevia['motivo'] != null)
           ? Map<String, dynamic>.from(consultaPrevia)
           : null;
@@ -278,7 +296,7 @@ Future<bool?> mostrarConsultaEntrante(
         .toUpperCase();
     final distanciaInfo =
         '${datosMap["distancia_km"] ?? "?"} km • ${datosMap["tiempo_estimado_min"] ?? "?"} min';
-    final tipo = (datosMap['tipo'] ?? 'medico').toString();
+    final tipo = _normalizarTipoProfesional(datosMap);
 
     if (datosMap['estado'] == 'aceptada' ||
         datosMap['estado'] == 'en_camino' ||

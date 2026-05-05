@@ -3,6 +3,7 @@ import Flutter
 import FirebaseCore
 import FirebaseMessaging
 import UserNotifications
+import flutter_background_service_ios
 import GoogleMaps   // 👈
 
 @main
@@ -37,7 +38,11 @@ import GoogleMaps   // 👈
     application.registerForRemoteNotifications()
 
     // 🔗 Plugins Flutter
+    SwiftFlutterBackgroundServicePlugin.setPluginRegistrantCallback { registry in
+      GeneratedPluginRegistrant.register(with: registry)
+    }
     GeneratedPluginRegistrant.register(with: self)
+    application.setMinimumBackgroundFetchInterval(UIApplication.backgroundFetchIntervalMinimum)
 
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }

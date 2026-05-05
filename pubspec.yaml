@@ -2,7 +2,7 @@ name: docya_pro
 description: Aplicación para médicos de DocYa Pro
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 1.2.0+10
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
@@ -46,6 +46,7 @@ dependencies:
   flutter_launcher_icons: ^0.14.4
   flutter_background_service: ^5.1.0
   geolocator: ^12.0.0
+  permission_handler: ^11.3.1
   vibration: ^3.1.8
   audioplayers: ^6.1.0
   webview_flutter: ^4.10.0
@@ -90,7 +91,6 @@ flutter_launcher_icons:
 
 dependency_overrides:
   geolocator: ^12.0.0
-  background_location: ^0.13.0
   flutter_background_service: ^5.0.6
   flutter_background_service_android: ^6.0.1
   permission_handler: ^11.3.1

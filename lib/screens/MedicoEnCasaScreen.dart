@@ -112,6 +112,11 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
   late List<Tab> _tabs;
   late List<Widget> _tabPages;
 
+  bool get _esMedico {
+    final tipo = widget.tipo.toLowerCase().trim();
+    return tipo.contains("med") || tipo.contains("doctor") || tipo == "dr";
+  }
+
   // Paleta de Colores Clinical Etherealism
   final Color bgBase = const Color(0xFF04151C);
   final Color bgSurface = const Color(0xFF0D1E25);
@@ -136,7 +141,7 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
     _tabs = [];
     _tabPages = [];
 
-    if (widget.tipo == "medico") {
+    if (_esMedico) {
       _tabs.add(const Tab(
         icon: Icon(PhosphorIconsRegular.fileText),
         text: "Certificado",
@@ -375,6 +380,7 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
 
   Future<void> finalizarConsulta() async {
     try {
+      final platformName = Theme.of(context).platform.name;
       final url =
           Uri.parse("$API_URL/consultas/${widget.consultaId}/finalizar");
       final resp = await http.post(url,
@@ -386,6 +392,20 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
 
         final prefs = await SharedPreferences.getInstance();
         await prefs.remove("consulta_activa_id");
+        await prefs.setBool("disponible", true);
+
+        try {
+          await http.post(
+            Uri.parse("$API_URL/medico/${widget.medicoId}/status"),
+            headers: {"Content-Type": "application/json"},
+            body: jsonEncode({
+              "disponible": true,
+              "platform": platformName,
+            }),
+          );
+        } catch (e) {
+          debugPrint("No se pudo reactivar disponibilidad tras finalizar: $e");
+        }
 
         final nombreUsuario = prefs.getString("medico_nombre") ?? "Profesional";
         await _mostrarFinalizacionYVolverAlInicio(nombreUsuario);
@@ -648,7 +668,7 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
                                         ),
                                         const SizedBox(height: 6),
                                         Text(
-                                          widget.tipo == "enfermero"
+                                          !_esMedico
                                               ? "Atención de enfermería a domicilio"
                                               : "Consulta médica a domicilio",
                                           style: GoogleFonts.manrope(

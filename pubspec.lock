@@ -97,14 +97,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.1.4"
-  background_location:
-    dependency: "direct overridden"
-    description:
-      name: background_location
-      sha256: "8d6b5eb886e17f88a7d8d8c840edec1c4f16b1a5269eeed62e4a3ef11a23991d"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.13.2"
   boolean_selector:
     dependency: transitive
     description:
@@ -990,7 +982,7 @@ packages:
     source: hosted
     version: "2.3.0"
   permission_handler:
-    dependency: "direct overridden"
+    dependency: "direct main"
     description:
       name: permission_handler
       sha256: "18bf33f7fefbd812f37e72091a15575e72d5318854877e0e4035a24ac1113ecb"

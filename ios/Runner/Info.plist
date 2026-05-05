@@ -38,6 +38,9 @@
 	DocYa utiliza la ubicación únicamente mientras la app está abierta para asignar consultas médicas cercanas. La app no accede a la ubicación en segundo plano sin interacción del usuario.
 	</string>
     
+	<key>NSLocationAlwaysUsageDescription</key>
+	<string>DocYa necesita ubicaciÃ³n en segundo plano cuando estÃ¡s disponible para recibir consultas cercanas.</string>
+
 	<key>FirebaseAppDelegateProxyEnabled</key>
 	<true/>
 
@@ -97,6 +100,8 @@
 	<!-- ========================================================= -->
 	<key>UIBackgroundModes</key>
 	<array>
+	    <string>location</string>
+	    <string>fetch</string>
 	    <string>remote-notification</string>
 	</array>
 
@@ -132,4 +137,3 @@
 
 </dict>
 </plist>
-

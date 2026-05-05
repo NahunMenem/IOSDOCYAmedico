@@ -1,4 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     package="com.docya.pro">
 
     <!-- 🌍 Permisos -->
@@ -8,6 +9,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.VIBRATE"/>
 
@@ -39,8 +41,10 @@
         <service
             android:name="id.flutter.flutter_background_service.BackgroundService"
             android:enabled="true"
-            android:exported="true"
-            android:foregroundServiceType="location|dataSync" />
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="location|dataSync"
+            tools:replace="android:exported" />
 
         <!-- 🔔 Notificaciones FCM -->
         <meta-data

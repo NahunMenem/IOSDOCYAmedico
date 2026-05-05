@@ -5,6 +5,7 @@
 
 import 'dart:convert';
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -12,6 +13,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:geolocator/geolocator.dart';
+import 'package:permission_handler/permission_handler.dart' as ph;
 import 'package:flutter_animate/flutter_animate.dart';
 import '../services/background_service.dart';
 import '../services/consulta_navigation.dart';
@@ -69,6 +71,9 @@ class _InicioScreenState extends State<InicioScreen>
     _cargarStats();
     _escucharEventosBackground();
     _mostrarRecordatorioSiCorresponde();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _reanudarDisponibilidadSiCorresponde();
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _restaurarConsultaActivaSiExiste();
     });
@@ -210,6 +215,18 @@ class _InicioScreenState extends State<InicioScreen>
       return false;
     }
 
+    if (Platform.isIOS && permission == LocationPermission.whileInUse) {
+      final alwaysStatus = await ph.Permission.locationAlways.request();
+      if (!alwaysStatus.isGranted) {
+        DocYaSnackbar.show(
+          context,
+          title: "Permiso en segundo plano",
+          message: "En iPhone seleccioná 'Siempre' para recibir consultas con la app bloqueada.",
+          type: SnackType.warning,
+        );
+      }
+    }
+
     // 3) 🔥 VALIDACIÓN REAL: ¿hay coordenadas?
     try {
       final pos = await Geolocator.getCurrentPosition(
@@ -239,6 +256,34 @@ class _InicioScreenState extends State<InicioScreen>
     final prefs = await SharedPreferences.getInstance();
     disponible = prefs.getBool("disponible") ?? false;
     if (mounted) setState(() {});
+  }
+
+  Future<void> _reanudarDisponibilidadSiCorresponde() async {
+    final prefs = await SharedPreferences.getInstance();
+    final debeEstarDisponible = prefs.getBool("disponible") ?? false;
+    if (!mounted || !debeEstarDisponible) return;
+
+    setState(() {
+      disponible = true;
+      _conectando = true;
+    });
+
+    try {
+      await _iniciarServicioBackground();
+      await http.post(
+        Uri.parse("$API_URL/medico/${widget.userId}/status"),
+        headers: {"Content-Type": "application/json"},
+        body: jsonEncode({
+          "disponible": true,
+          "platform": Theme.of(context).platform.name,
+        }),
+      );
+      _iniciarEnvioUbicacionPeriodico();
+    } catch (e) {
+      debugPrint("No se pudo reanudar disponibilidad: $e");
+    } finally {
+      if (mounted) setState(() => _conectando = false);
+    }
   }
 
   Future<void> _guardarDisponibilidad(bool value) async {
@@ -292,7 +337,8 @@ class _InicioScreenState extends State<InicioScreen>
         if (mounted) {
           setState(() {
             totalConsultas = data["consultas"] ?? 0;
-            totalGanancias = ((data["ganancias"] ?? 0) as num).round();
+            final gananciasBrutas = (data["ganancias"] ?? 0) as num;
+            totalGanancias = (gananciasBrutas * 0.8).round();
           });
         }
       }
@@ -375,7 +421,10 @@ class _InicioScreenState extends State<InicioScreen>
               "$API_URL/medico/${widget.userId}/status",
             ),
             headers: {"Content-Type": "application/json"},
-            body: jsonEncode({"disponible": true}),
+            body: jsonEncode({
+              "disponible": true,
+              "platform": Theme.of(context).platform.name,
+            }),
           );
 
           final data = jsonDecode(res.body);
@@ -460,7 +509,10 @@ class _InicioScreenState extends State<InicioScreen>
               .post(
                 Uri.parse("$API_URL/medico/${widget.userId}/status"),
                 headers: {"Content-Type": "application/json"},
-                body: jsonEncode({"disponible": false}),
+                body: jsonEncode({
+                  "disponible": false,
+                  "platform": Theme.of(context).platform.name,
+                }),
               )
               .timeout(const Duration(seconds: 8));
           if (res.statusCode == 200) break;
