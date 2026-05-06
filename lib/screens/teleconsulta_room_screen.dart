@@ -44,7 +44,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     _marcarInicio();
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setOnPlatformPermissionRequest((request) => request.grant())
+      ..setOnPermissionRequest((request) => request.grant())
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageFinished: (_) {
