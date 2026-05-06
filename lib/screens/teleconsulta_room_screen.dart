@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
+import 'package:permission_handler/permission_handler.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -43,14 +44,22 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     _marcarInicio();
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setOnPlatformPermissionRequest((request) => request.grant())
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageFinished: (_) {
             if (mounted) setState(() => _loading = false);
           },
         ),
-      )
-      ..loadRequest(Uri.parse(widget.roomUrl));
+      );
+    _requestPermissionsAndLoad();
+  }
+
+  Future<void> _requestPermissionsAndLoad() async {
+    await [Permission.camera, Permission.microphone].request();
+    if (mounted) {
+      _controller.loadRequest(Uri.parse(widget.roomUrl));
+    }
   }
 
   Future<void> _marcarInicio() async {
