@@ -79,10 +79,10 @@
 	<!-- ========================================================= -->
 
 	<key>NSCameraUsageDescription</key>
-	<string>DocYa necesita acceder a la cámara para tomar fotos de perfil profesional.</string>
+	<string>DocYa Pro necesita la cámara para realizar teleconsultas médicas por videollamada y para subir fotos de tu perfil profesional.</string>
 
 	<key>NSMicrophoneUsageDescription</key>
-	<string>DocYa necesita usar el micrófono para videollamadas y soporte.</string>
+	<string>DocYa Pro necesita el micrófono para realizar teleconsultas médicas por videollamada con tus pacientes.</string>
 
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>DocYa necesita acceder a tu galería para cargar tus documentos profesionales.</string>
