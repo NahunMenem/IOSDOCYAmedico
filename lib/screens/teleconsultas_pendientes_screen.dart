@@ -1,0 +1,276 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../globals.dart';
+import '../widgets/pro_ui.dart';
+import 'teleconsulta_detalle_screen.dart';
+
+class TeleconsultasPendientesScreen extends StatefulWidget {
+  final int medicoId;
+
+  const TeleconsultasPendientesScreen({super.key, required this.medicoId});
+
+  @override
+  State<TeleconsultasPendientesScreen> createState() =>
+      _TeleconsultasPendientesScreenState();
+}
+
+class _TeleconsultasPendientesScreenState
+    extends State<TeleconsultasPendientesScreen> {
+  Timer? _timer;
+  bool _loading = true;
+  List<dynamic> _items = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _fetch();
+    _timer = Timer.periodic(const Duration(seconds: 10), (_) => _fetch());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _fetch() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('auth_token_medico') ?? '';
+    final res = await http.get(
+      Uri.parse('$API_URL/teleconsultas/pendientes'),
+      headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
+    );
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      if (res.statusCode == 200) _items = jsonDecode(res.body);
+    });
+  }
+
+  String _restante(dynamic raw) {
+    final exp = DateTime.tryParse((raw ?? '').toString());
+    if (exp == null) return '-';
+    final diff = exp.difference(DateTime.now());
+    if (diff.isNegative) return 'Expirada';
+    return '${diff.inMinutes}:${diff.inSeconds.remainder(60).toString().padLeft(2, '0')}';
+  }
+
+  String _ubicacion(Map<String, dynamic> consulta) {
+    final direccion = (consulta['direccion'] ?? '').toString().trim();
+    if (direccion.isNotEmpty) return direccion;
+    return '${consulta['localidad'] ?? '-'}, ${consulta['provincia'] ?? '-'}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: ProPalette.bgBase,
+      body: ProBackground(
+        child: SafeArea(
+          child: RefreshIndicator(
+            onRefresh: _fetch,
+            color: ProPalette.primary,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 110),
+              children: [
+                Text(
+                  'Teleconsultas',
+                  style: GoogleFonts.manrope(
+                    color: ProPalette.textMain,
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Consultas online disponibles para aceptar ahora.',
+                  style: GoogleFonts.manrope(
+                    color: ProPalette.textMuted,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ProHeroCard(
+                  icon: PhosphorIconsFill.videoCamera,
+                  eyebrow: 'Sala online',
+                  title: '${_items.length} disponibles',
+                  subtitle:
+                      'Cada teleconsulta expira si ningún médico la toma dentro de los 5 minutos.',
+                ),
+                const SizedBox(height: 16),
+                if (_loading)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 80),
+                    child: Center(
+                        child: CircularProgressIndicator(
+                            color: ProPalette.primary)),
+                  )
+                else if (_items.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 18),
+                    child: ProEmptyState(
+                      icon: PhosphorIconsRegular.videoCameraSlash,
+                      title: 'No hay teleconsultas disponibles',
+                      subtitle:
+                          'Cuando un paciente solicite atención online, va a aparecer acá.',
+                    ),
+                  )
+                else
+                  ..._items.map((raw) {
+                    final c = raw as Map<String, dynamic>;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _TeleconsultaCard(
+                        consulta: c,
+                        restante: _restante(c['expires_at']),
+                        ubicacion: _ubicacion(c),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => TeleconsultaDetalleScreen(
+                              consulta: c,
+                              medicoId: widget.medicoId,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TeleconsultaCard extends StatelessWidget {
+  final Map<String, dynamic> consulta;
+  final String restante;
+  final String ubicacion;
+  final VoidCallback onTap;
+
+  const _TeleconsultaCard({
+    required this.consulta,
+    required this.restante,
+    required this.ubicacion,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(22),
+      child: ProGlassCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: ProPalette.primary.withOpacity(0.13),
+                    border:
+                        Border.all(color: ProPalette.primary.withOpacity(0.26)),
+                  ),
+                  child: const Icon(PhosphorIconsRegular.videoCamera,
+                      color: ProPalette.primary, size: 21),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Consulta #${consulta['id']}',
+                        style: GoogleFonts.manrope(
+                          color: ProPalette.textMain,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      Text(
+                        ubicacion,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.manrope(
+                            color: ProPalette.textMuted, fontSize: 12.5),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: ProPalette.primary.withOpacity(0.10),
+                    borderRadius: BorderRadius.circular(999),
+                    border:
+                        Border.all(color: ProPalette.primary.withOpacity(0.22)),
+                  ),
+                  child: Text(
+                    restante,
+                    style: GoogleFonts.manrope(
+                      color: ProPalette.primary,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              (consulta['motivo'] ?? '-').toString(),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.manrope(
+                color: ProPalette.textMain.withOpacity(0.94),
+                fontSize: 14,
+                height: 1.35,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Icon(
+                  consulta['necesita_certificado'] == true
+                      ? PhosphorIconsRegular.fileText
+                      : PhosphorIconsRegular.fileDashed,
+                  color: ProPalette.textMuted,
+                  size: 16,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    consulta['necesita_certificado'] == true
+                        ? 'Requiere certificado médico'
+                        : 'No requiere certificado',
+                    style: GoogleFonts.manrope(
+                        color: ProPalette.textMuted, fontSize: 12.5),
+                  ),
+                ),
+                const Icon(PhosphorIconsRegular.caretRight,
+                    color: ProPalette.primary, size: 18),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

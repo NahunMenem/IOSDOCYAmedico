@@ -11,6 +11,7 @@ import 'herramientas_screen.dart';
 import 'historial_screen.dart';
 import 'inicio_screen.dart';
 import 'perfil_screen.dart';
+import 'teleconsultas_pendientes_screen.dart';
 
 class HomeMenu extends StatefulWidget {
   final String userId;
@@ -66,6 +67,7 @@ class _HomeMenuState extends State<HomeMenu> {
   List<Widget> _screens() {
     return [
       InicioScreen(userId: widget.userId),
+      TeleconsultasPendientesScreen(medicoId: int.parse(widget.userId)),
       HistorialScreen(medicoId: int.parse(widget.userId)),
       HerramientasScreen(medicoId: widget.userId),
       PerfilScreen(
@@ -76,7 +78,7 @@ class _HomeMenuState extends State<HomeMenu> {
   }
 
   Future<void> _onItemTapped(int index) async {
-    if (index == 2 && !_esMedico) {
+    if (index == 3 && !_esMedico) {
       DocYaSnackbar.show(
         context,
         title: 'Acceso medico',
@@ -87,7 +89,7 @@ class _HomeMenuState extends State<HomeMenu> {
     }
 
     final activo = await _estaDisponible();
-    if (activo && index != 0) {
+    if (activo && index != 0 && index != 1) {
       _bloquearNavegacion();
       return;
     }
@@ -106,16 +108,16 @@ class _HomeMenuState extends State<HomeMenu> {
         children: screens,
       ),
       bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+        minimum: const EdgeInsets.fromLTRB(10, 0, 10, 10),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(30),
+          borderRadius: BorderRadius.circular(24),
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
             child: Container(
-              padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+              padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
               decoration: BoxDecoration(
                 color: ProPalette.bgBase.withOpacity(0.88),
-                borderRadius: BorderRadius.circular(30),
+                borderRadius: BorderRadius.circular(24),
                 border: Border.all(color: Colors.white.withOpacity(0.10)),
                 boxShadow: [
                   BoxShadow(
@@ -129,23 +131,23 @@ class _HomeMenuState extends State<HomeMenu> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    width: 44,
-                    height: 4,
+                    width: 36,
+                    height: 3,
                     decoration: BoxDecoration(
                       color: Colors.white.withOpacity(0.14),
                       borderRadius: BorderRadius.circular(999),
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 5),
                   NavigationBarTheme(
                     data: NavigationBarThemeData(
                       backgroundColor: Colors.transparent,
                       indicatorColor: ProPalette.primary.withOpacity(0.16),
-                      height: 68,
+                      height: 58,
                       labelTextStyle: WidgetStateProperty.resolveWith((states) {
                         final selected = states.contains(WidgetState.selected);
                         return GoogleFonts.manrope(
-                          fontSize: 12,
+                          fontSize: 9.5,
                           fontWeight:
                               selected ? FontWeight.w800 : FontWeight.w600,
                           color: selected
@@ -159,11 +161,13 @@ class _HomeMenuState extends State<HomeMenu> {
                           color: selected
                               ? ProPalette.primary
                               : ProPalette.textMuted.withOpacity(0.72),
-                          size: selected ? 26 : 24,
+                          size: selected ? 22 : 20,
                         );
                       }),
                     ),
                     child: NavigationBar(
+                      labelBehavior:
+                          NavigationDestinationLabelBehavior.alwaysShow,
                       selectedIndex: _selectedIndex,
                       onDestinationSelected: _onItemTapped,
                       destinations: const [
@@ -171,6 +175,11 @@ class _HomeMenuState extends State<HomeMenu> {
                           icon: Icon(PhosphorIconsRegular.mapTrifold),
                           selectedIcon: Icon(PhosphorIconsFill.mapTrifold),
                           label: 'Consultas',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(PhosphorIconsRegular.videoCamera),
+                          selectedIcon: Icon(PhosphorIconsFill.videoCamera),
+                          label: 'consultas',
                         ),
                         NavigationDestination(
                           icon:

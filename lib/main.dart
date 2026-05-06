@@ -18,6 +18,7 @@ import 'utils/local_notifications.dart';
 import 'package:docya_pro/theme/docya_theme.dart';
 import 'screens/splash_pro.dart';
 import 'screens/chat_medico_screen.dart';
+import 'screens/teleconsultas_pendientes_screen.dart';
 import 'widgets/consulta_entrante_modal.dart';
 
 // Navegación global
@@ -34,6 +35,16 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     await LocalNotification.show(
       title: "Nueva consulta entrante",
       body: "Tenés una consulta para aceptar",
+      payload: jsonEncode(message.data),
+      useConsultaSound: true,
+    );
+  }
+
+  if (message.data["tipo"] == "teleconsulta_disponible") {
+    await LocalNotification.show(
+      title: "Teleconsulta disponible",
+      body:
+          "Un paciente solicitó atención online. Entrá a DocYa Pro y aceptala.",
       payload: jsonEncode(message.data),
       useConsultaSound: true,
     );
@@ -271,6 +282,37 @@ class NotificationService {
     });
   }
 
+  static Future<void> _openTeleconsultasPendientes({
+    int intentos = 0,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final medicoIdRaw = prefs.getString("medico_id");
+    final medicoId = int.tryParse(medicoIdRaw ?? "");
+    if (medicoId == null) {
+      debugPrint("⚠️ Push teleconsulta sin medico_id local");
+      return;
+    }
+
+    final navigator = navigatorKey.currentState;
+    if (navigator == null) {
+      if (intentos >= 10) {
+        debugPrint("❌ No se pudo abrir teleconsultas: navigator no disponible");
+        return;
+      }
+
+      Future.delayed(const Duration(milliseconds: 300), () {
+        _openTeleconsultasPendientes(intentos: intentos + 1);
+      });
+      return;
+    }
+
+    navigator.push(
+      MaterialPageRoute(
+        builder: (_) => TeleconsultasPendientesScreen(medicoId: medicoId),
+      ),
+    );
+  }
+
   // ----------------------------------------------------------
   // HANDLER UNIFICADO
   // Todos los casos (app cerrada, background, foreground) pasan
@@ -326,6 +368,21 @@ class NotificationService {
       _mostrarModalConReintentos(
         profesionalId.toString(),
         consultaData: Map<String, dynamic>.from(data),
+      );
+    }
+
+    if (data["tipo"] == "teleconsulta_disponible") {
+      if (openedFromNotification) {
+        _openTeleconsultasPendientes();
+        return;
+      }
+
+      await LocalNotification.show(
+        title: "Teleconsulta disponible",
+        body: data["mensaje"] ??
+            "Un paciente solicitó atención online. Entrá a DocYa Pro y aceptala.",
+        payload: jsonEncode(data),
+        useConsultaSound: true,
       );
     }
 
