@@ -50,6 +50,16 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     );
   }
 
+  if (message.data["tipo"] == "consulta_domicilio_disponible") {
+    await LocalNotification.show(
+      title: "Consulta a domicilio disponible",
+      body:
+          "Hay una consulta cercana para tomar. Entrá a DocYa Pro y aceptala.",
+      payload: jsonEncode(message.data),
+      useConsultaSound: true,
+    );
+  }
+
   if (message.data["tipo"] == "nuevo_mensaje") {
     await LocalNotification.show(
       title: "Nuevo mensaje",
@@ -381,6 +391,21 @@ class NotificationService {
         title: "Teleconsulta disponible",
         body: data["mensaje"] ??
             "Un paciente solicitó atención online. Entrá a DocYa Pro y aceptala.",
+        payload: jsonEncode(data),
+        useConsultaSound: true,
+      );
+    }
+
+    if (data["tipo"] == "consulta_domicilio_disponible") {
+      if (openedFromNotification) {
+        _openTeleconsultasPendientes();
+        return;
+      }
+
+      await LocalNotification.show(
+        title: "Consulta a domicilio disponible",
+        body: data["mensaje"] ??
+            "Hay una consulta cercana para tomar. Entrá a DocYa Pro y aceptala.",
         payload: jsonEncode(data),
         useConsultaSound: true,
       );

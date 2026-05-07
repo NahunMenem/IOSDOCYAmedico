@@ -43,14 +43,33 @@ class _TeleconsultasPendientesScreenState
   Future<void> _fetch() async {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('auth_token_medico') ?? '';
-    final res = await http.get(
+    final teleRes = await http.get(
       Uri.parse('$API_URL/teleconsultas/pendientes'),
       headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
     );
+    final domicilioRes = await http.get(
+      Uri.parse('$API_URL/consultas/disponibles/${widget.medicoId}'),
+      headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
+    );
     if (!mounted) return;
+    final items = <dynamic>[];
+    if (teleRes.statusCode == 200) {
+      items.addAll((jsonDecode(teleRes.body) as List<dynamic>).map((item) {
+        final data = Map<String, dynamic>.from(item as Map);
+        data['canal_atencion'] ??= 'teleconsulta';
+        return data;
+      }));
+    }
+    if (domicilioRes.statusCode == 200) {
+      items.addAll((jsonDecode(domicilioRes.body) as List<dynamic>).map((item) {
+        final data = Map<String, dynamic>.from(item as Map);
+        data['canal_atencion'] = 'domicilio';
+        return data;
+      }));
+    }
     setState(() {
       _loading = false;
-      if (res.statusCode == 200) _items = jsonDecode(res.body);
+      _items = items;
     });
   }
 
@@ -81,7 +100,7 @@ class _TeleconsultasPendientesScreenState
               padding: const EdgeInsets.fromLTRB(18, 14, 18, 110),
               children: [
                 Text(
-                  'Teleconsultas',
+                  'Disponibles',
                   style: GoogleFonts.manrope(
                     color: ProPalette.textMain,
                     fontSize: 28,
@@ -90,7 +109,7 @@ class _TeleconsultasPendientesScreenState
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Consultas online disponibles para aceptar ahora.',
+                  'Teleconsultas y consultas cercanas para aceptar ahora.',
                   style: GoogleFonts.manrope(
                     color: ProPalette.textMuted,
                     fontSize: 13.5,
@@ -99,11 +118,11 @@ class _TeleconsultasPendientesScreenState
                 ),
                 const SizedBox(height: 16),
                 ProHeroCard(
-                  icon: PhosphorIconsFill.videoCamera,
-                  eyebrow: 'Sala online',
+                  icon: PhosphorIconsFill.stethoscope,
+                  eyebrow: 'Oportunidades activas',
                   title: '${_items.length} disponibles',
                   subtitle:
-                      'Cada teleconsulta expira si ningún médico la toma dentro de los 5 minutos.',
+                      'Gana el primer profesional que acepta. Si nadie toma una consulta, desaparece al vencer.',
                 ),
                 const SizedBox(height: 16),
                 if (_loading)
@@ -118,9 +137,9 @@ class _TeleconsultasPendientesScreenState
                     padding: EdgeInsets.only(top: 18),
                     child: ProEmptyState(
                       icon: PhosphorIconsRegular.videoCameraSlash,
-                      title: 'No hay teleconsultas disponibles',
+                      title: 'No hay consultas disponibles',
                       subtitle:
-                          'Cuando un paciente solicite atención online, va a aparecer acá.',
+                          'Cuando un paciente solicite atencion online o a domicilio cerca tuyo, va a aparecer aca.',
                     ),
                   )
                 else
@@ -130,7 +149,7 @@ class _TeleconsultasPendientesScreenState
                       padding: const EdgeInsets.only(bottom: 12),
                       child: _TeleconsultaCard(
                         consulta: c,
-                        restante: _restante(c['expires_at']),
+                        restante: _restante(c['expires_at'] ?? c['expira_en']),
                         ubicacion: _ubicacion(c),
                         onTap: () => Navigator.of(context).push(
                           MaterialPageRoute(
@@ -167,6 +186,8 @@ class _TeleconsultaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final esDomicilio =
+        (consulta['canal_atencion'] ?? '').toString() == 'domicilio';
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(22),
@@ -186,8 +207,13 @@ class _TeleconsultaCard extends StatelessWidget {
                     border:
                         Border.all(color: ProPalette.primary.withOpacity(0.26)),
                   ),
-                  child: const Icon(PhosphorIconsRegular.videoCamera,
-                      color: ProPalette.primary, size: 21),
+                  child: Icon(
+                    esDomicilio
+                        ? PhosphorIconsRegular.houseLine
+                        : PhosphorIconsRegular.videoCamera,
+                    color: ProPalette.primary,
+                    size: 21,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -195,7 +221,7 @@ class _TeleconsultaCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Consulta #${consulta['id']}',
+                        '${esDomicilio ? 'Domicilio' : 'Teleconsulta'} #${consulta['id']}',
                         style: GoogleFonts.manrope(
                           color: ProPalette.textMain,
                           fontSize: 16,
@@ -248,18 +274,22 @@ class _TeleconsultaCard extends StatelessWidget {
             Row(
               children: [
                 Icon(
-                  consulta['necesita_certificado'] == true
-                      ? PhosphorIconsRegular.fileText
-                      : PhosphorIconsRegular.fileDashed,
+                  esDomicilio
+                      ? PhosphorIconsRegular.mapPin
+                      : consulta['necesita_certificado'] == true
+                          ? PhosphorIconsRegular.fileText
+                          : PhosphorIconsRegular.fileDashed,
                   color: ProPalette.textMuted,
                   size: 16,
                 ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    consulta['necesita_certificado'] == true
-                        ? 'Requiere certificado médico'
-                        : 'No requiere certificado',
+                    esDomicilio
+                        ? "A ${consulta['distancia_km'] ?? '-'} km de tu ubicacion"
+                        : consulta['necesita_certificado'] == true
+                            ? 'Requiere certificado medico'
+                            : 'No requiere certificado',
                     style: GoogleFonts.manrope(
                         color: ProPalette.textMuted, fontSize: 12.5),
                   ),

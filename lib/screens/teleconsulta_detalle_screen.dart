@@ -7,6 +7,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../globals.dart';
+import '../services/consulta_navigation.dart';
 import '../widgets/docya_snackbar.dart';
 import '../widgets/pro_ui.dart';
 import 'teleconsulta_room_screen.dart';
@@ -32,6 +33,9 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
 
   Map<String, dynamic> get _data => _detalle ?? widget.consulta;
 
+  bool get _esDomicilio =>
+      (_data['canal_atencion'] ?? '').toString() == 'domicilio';
+
   String _ubicacion(Map<String, dynamic> data) {
     final direccion = (data['direccion'] ?? '').toString().trim();
     if (direccion.isNotEmpty) return direccion;
@@ -43,7 +47,9 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('auth_token_medico') ?? '';
     final res = await http.post(
-      Uri.parse('$API_URL/teleconsultas/${widget.consulta['id']}/aceptar'),
+      Uri.parse(_esDomicilio
+          ? '$API_URL/consultas/${widget.consulta['id']}/aceptar'
+          : '$API_URL/teleconsultas/${widget.consulta['id']}/aceptar'),
       headers: {
         'Content-Type': 'application/json',
         if (token.isNotEmpty) 'Authorization': 'Bearer $token',
@@ -55,15 +61,31 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
 
     if (res.statusCode != 200) {
       final detail = res.body.isNotEmpty
-          ? (jsonDecode(res.body)['detail'] ??
-                  'No se pudo aceptar la teleconsulta')
+          ? (jsonDecode(res.body)['detail'] ?? 'No se pudo aceptar la consulta')
               .toString()
-          : 'No se pudo aceptar la teleconsulta';
+          : 'No se pudo aceptar la consulta';
       DocYaSnackbar.show(
         context,
-        title: 'Teleconsulta no disponible',
+        title: _esDomicilio
+            ? 'Consulta no disponible'
+            : 'Teleconsulta no disponible',
         message: detail,
         type: SnackType.warning,
+      );
+      return;
+    }
+
+    if (_esDomicilio) {
+      final data = {
+        ...widget.consulta,
+        'estado': 'aceptada',
+        'medico_id': widget.medicoId,
+      };
+      Navigator.of(context).pushReplacement(
+        buildConsultaRoute(
+          data: data,
+          profesionalId: widget.medicoId.toString(),
+        ),
       );
       return;
     }
@@ -121,12 +143,17 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
               ),
               const SizedBox(height: 12),
               ProHeroCard(
-                icon: PhosphorIconsFill.videoCamera,
-                eyebrow: 'Atención online',
+                icon: _esDomicilio
+                    ? PhosphorIconsRegular.houseLine
+                    : PhosphorIconsFill.videoCamera,
+                eyebrow:
+                    _esDomicilio ? 'Atencion a domicilio' : 'Atencion online',
                 title: _ubicacion(data),
                 subtitle: asignada
-                    ? 'La sala Daily ya está lista para ingresar.'
-                    : 'Revisá el motivo y aceptá si podés atender ahora.',
+                    ? 'La sala Daily ya esta lista para ingresar.'
+                    : _esDomicilio
+                        ? 'Acepta solo si podes salir hacia el domicilio ahora.'
+                        : 'Revisa el motivo y acepta si podes atender ahora.',
               ),
               const SizedBox(height: 14),
               ProGlassCard(
@@ -171,8 +198,11 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
                 icon: asignada
                     ? PhosphorIconsRegular.videoCamera
                     : PhosphorIconsRegular.checkCircle,
-                label:
-                    asignada ? 'Entrar a videollamada' : 'Aceptar teleconsulta',
+                label: asignada
+                    ? 'Entrar a videollamada'
+                    : _esDomicilio
+                        ? 'Aceptar consulta'
+                        : 'Aceptar teleconsulta',
                 busy: _aceptando,
                 onTap: _aceptando
                     ? null
