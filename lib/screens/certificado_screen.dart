@@ -1,4 +1,4 @@
-﻿import 'dart:ui';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -223,6 +223,7 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
   bool _guardando = false;
   bool _cargandoPaciente = true;
   String _pacienteDetalle = '';
+  String _pacienteNombre = '';
 
   final Color _bgBase = const Color(0xFF04151C);
   final Color _bgSurface = const Color(0xFF0D1E25);
@@ -231,6 +232,13 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
   final Color _accent = const Color(0xFF71F8E4);
   final Color _textMain = const Color(0xFFD3E5EF);
   final Color _textMuted = const Color(0xFFBBCAC6);
+
+  String get _pacienteNombreVisible {
+    final fromPerfil = _pacienteNombre.trim();
+    if (fromPerfil.isNotEmpty) return fromPerfil;
+    final fromWidget = widget.pacienteNombre.trim();
+    return fromWidget.isEmpty ? 'Paciente' : fromWidget;
+  }
 
   @override
   void initState() {
@@ -257,6 +265,10 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
       );
       if (!mounted) return;
       setState(() {
+        _pacienteNombre = [perfil.nombre, perfil.apellido]
+            .where((part) => part.trim().isNotEmpty)
+            .join(' ')
+            .trim();
         _pacienteDetalle = '${perfil.tipoDocumento} ${perfil.nroDocumento}';
         _cargandoPaciente = false;
       });
@@ -289,7 +301,8 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
       }
     }
 
-    if (_selectedTemplate.requiresRestDays && _reposoCtrl.text.trim().isNotEmpty) {
+    if (_selectedTemplate.requiresRestDays &&
+        _reposoCtrl.text.trim().isNotEmpty) {
       payload['dias_indicados'] = _reposoCtrl.text.trim();
     }
 
@@ -302,8 +315,7 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
       return 'Completa el diagnostico para continuar.';
     }
 
-    if (_selectedTemplate.requiresRestDays &&
-        _reposoCtrl.text.trim().isEmpty) {
+    if (_selectedTemplate.requiresRestDays && _reposoCtrl.text.trim().isEmpty) {
       return 'Indica la cantidad de dias para este certificado.';
     }
 
@@ -448,7 +460,7 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
                           _sectionHeader(
                             icon: PhosphorIconsRegular.user,
                             eyebrow: 'Paciente',
-                            title: widget.pacienteNombre,
+                            title: _pacienteNombreVisible,
                             subtitle: _pacienteDetalle.isEmpty
                                 ? selected.blurb
                                 : '$selected.blurb $_pacienteDetalle.',
@@ -505,7 +517,8 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(14),
                               color: _primary.withValues(alpha: 0.14),
-                              border: Border.all(color: _primary.withValues(alpha: 0.22)),
+                              border: Border.all(
+                                  color: _primary.withValues(alpha: 0.22)),
                             ),
                             child: Icon(
                               PhosphorIconsRegular.sealCheck,
@@ -850,11 +863,13 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
-        hintStyle: GoogleFonts.manrope(color: _textMuted.withValues(alpha: 0.55)),
+        hintStyle:
+            GoogleFonts.manrope(color: _textMuted.withValues(alpha: 0.55)),
         labelStyle: GoogleFonts.manrope(color: _textMuted),
         filled: true,
         fillColor: Colors.white.withValues(alpha: 0.05),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
           borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
@@ -971,4 +986,3 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
     );
   }
 }
-

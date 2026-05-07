@@ -39,6 +39,20 @@ class _MedicacionPlanScreenState extends State<MedicacionPlanScreen> {
   DateTime _fechaInicio = DateTime.now();
   DateTime? _fechaFin;
   bool _guardando = false;
+  String _pacienteNombre = '';
+
+  String get _pacienteNombreVisible {
+    final fromPerfil = _pacienteNombre.trim();
+    if (fromPerfil.isNotEmpty) return fromPerfil;
+    final fromWidget = widget.pacienteNombre.trim();
+    return fromWidget.isEmpty ? 'Paciente' : fromWidget;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _cargarPaciente();
+  }
 
   @override
   void dispose() {
@@ -47,6 +61,20 @@ class _MedicacionPlanScreenState extends State<MedicacionPlanScreen> {
     _frecuenciaCtrl.dispose();
     _observacionesCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _cargarPaciente() async {
+    try {
+      final response = await http.get(
+        Uri.parse('$API_URL/users/${widget.pacienteUuid}'),
+      );
+      if (response.statusCode != 200 || !mounted) return;
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final nombre = (data['full_name'] ?? '').toString().trim();
+      if (nombre.isNotEmpty) {
+        setState(() => _pacienteNombre = nombre);
+      }
+    } catch (_) {}
   }
 
   Future<void> _pickTime() async {
@@ -235,7 +263,7 @@ class _MedicacionPlanScreenState extends State<MedicacionPlanScreen> {
                       const ProEyebrow(text: 'Plan terapeutico'),
                       const SizedBox(height: 8),
                       Text(
-                        widget.pacienteNombre,
+                        _pacienteNombreVisible,
                         style: GoogleFonts.manrope(
                           color: ProPalette.textMain,
                           fontSize: 24,

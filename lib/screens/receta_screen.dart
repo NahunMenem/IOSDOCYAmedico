@@ -45,6 +45,7 @@ class _RecetaScreenState extends State<RecetaScreen> {
   bool _cargandoPaciente = true;
   bool _buscandoMedicamentos = false;
   String _pacienteDetalle = '';
+  String _pacienteNombre = '';
   Timer? _busquedaDebounce;
   RecetarioMedicamento? _medicamentoSeleccionado;
 
@@ -55,6 +56,13 @@ class _RecetaScreenState extends State<RecetaScreen> {
   final Color _accent = const Color(0xFF71F8E4);
   final Color _textMain = const Color(0xFFD3E5EF);
   final Color _textMuted = const Color(0xFFBBCAC6);
+
+  String get _pacienteNombreVisible {
+    final fromPerfil = _pacienteNombre.trim();
+    if (fromPerfil.isNotEmpty) return fromPerfil;
+    final fromWidget = widget.pacienteNombre.trim();
+    return fromWidget.isEmpty ? 'Paciente' : fromWidget;
+  }
 
   @override
   void initState() {
@@ -79,16 +87,24 @@ class _RecetaScreenState extends State<RecetaScreen> {
 
   Future<void> _precargarPaciente() async {
     try {
-      final perfil = await RecetarioService.instance.getPacienteDesdeConsulta(widget.pacienteUuid);
+      final perfil = await RecetarioService.instance
+          .getPacienteDesdeConsulta(widget.pacienteUuid);
       if (!mounted) return;
       setState(() {
-        if (_obraSocialCtrl.text.trim().isEmpty && (perfil.obraSocial ?? '').trim().isNotEmpty) {
+        _pacienteNombre = [perfil.nombre, perfil.apellido]
+            .where((part) => part.trim().isNotEmpty)
+            .join(' ')
+            .trim();
+        if (_obraSocialCtrl.text.trim().isEmpty &&
+            (perfil.obraSocial ?? '').trim().isNotEmpty) {
           _obraSocialCtrl.text = perfil.obraSocial!.trim();
         }
-        if (_planCtrl.text.trim().isEmpty && (perfil.plan ?? '').trim().isNotEmpty) {
+        if (_planCtrl.text.trim().isEmpty &&
+            (perfil.plan ?? '').trim().isNotEmpty) {
           _planCtrl.text = perfil.plan!.trim();
         }
-        if (_credencialCtrl.text.trim().isEmpty && (perfil.nroCredencial ?? '').trim().isNotEmpty) {
+        if (_credencialCtrl.text.trim().isEmpty &&
+            (perfil.nroCredencial ?? '').trim().isNotEmpty) {
           _credencialCtrl.text = perfil.nroCredencial!.trim();
         }
         _pacienteDetalle = '${perfil.tipoDocumento} ${perfil.nroDocumento}';
@@ -117,9 +133,9 @@ class _RecetaScreenState extends State<RecetaScreen> {
   void _buscarMedicamentos(String query) {
     _busquedaDebounce?.cancel();
     final cleaned = query.trim();
-    final sigueSiendoElMismo =
-        _medicamentoSeleccionado != null &&
-        cleaned.toLowerCase() == _medicamentoSeleccionado!.nombreComercial.toLowerCase();
+    final sigueSiendoElMismo = _medicamentoSeleccionado != null &&
+        cleaned.toLowerCase() ==
+            _medicamentoSeleccionado!.nombreComercial.toLowerCase();
     if (!sigueSiendoElMismo) {
       _medicamentoSeleccionado = null;
     }
@@ -136,7 +152,8 @@ class _RecetaScreenState extends State<RecetaScreen> {
       if (!mounted) return;
       setState(() => _buscandoMedicamentos = true);
       try {
-        final resultados = await RecetarioService.instance.buscarMedicamentos(cleaned);
+        final resultados =
+            await RecetarioService.instance.buscarMedicamentos(cleaned);
         if (!mounted || _nombreCtrl.text.trim() != cleaned) return;
         setState(() {
           _sugerenciasMedicamentos
@@ -164,7 +181,8 @@ class _RecetaScreenState extends State<RecetaScreen> {
       _nombreCtrl.text = medicamento.nombreComercial;
       _sugerenciasMedicamentos.clear();
     });
-    _nombreCtrl.selection = TextSelection.collapsed(offset: _nombreCtrl.text.length);
+    _nombreCtrl.selection =
+        TextSelection.collapsed(offset: _nombreCtrl.text.length);
     _nombreFocusNode.unfocus();
   }
 
@@ -193,9 +211,12 @@ class _RecetaScreenState extends State<RecetaScreen> {
         'laboratorio': _medicamentoSeleccionado?.laboratorio ?? '',
         'categoria': _medicamentoSeleccionado?.categoria ?? '',
         'codigo_alfabeta': _medicamentoSeleccionado?.codigoAlfabeta ?? '',
-        'requiere_receta': (_medicamentoSeleccionado?.requiereReceta ?? true).toString(),
-        'cobertura_pct': _medicamentoSeleccionado?.coberturaPct?.toStringAsFixed(0) ?? '',
-        'importe_afiliado': _medicamentoSeleccionado?.importeAfiliado?.toStringAsFixed(0) ?? '',
+        'requiere_receta':
+            (_medicamentoSeleccionado?.requiereReceta ?? true).toString(),
+        'cobertura_pct':
+            _medicamentoSeleccionado?.coberturaPct?.toStringAsFixed(0) ?? '',
+        'importe_afiliado':
+            _medicamentoSeleccionado?.importeAfiliado?.toStringAsFixed(0) ?? '',
         'alertas': (_medicamentoSeleccionado?.alertas ?? const []).join(' | '),
       });
       _nombreCtrl.clear();
@@ -220,7 +241,8 @@ class _RecetaScreenState extends State<RecetaScreen> {
     setState(() => _generando = true);
 
     try {
-      final resultado = await RecetarioService.instance.emitirRecetaDesdeConsulta(
+      final resultado =
+          await RecetarioService.instance.emitirRecetaDesdeConsulta(
         pacienteUuid: widget.pacienteUuid,
         diagnostico: _diagnosticoCtrl.text.trim(),
         obraSocial: _obraSocialCtrl.text.trim(),
@@ -299,7 +321,10 @@ class _RecetaScreenState extends State<RecetaScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _heroCard().animate().fadeIn(duration: 350.ms).slideY(begin: 0.08),
+                    _heroCard()
+                        .animate()
+                        .fadeIn(duration: 350.ms)
+                        .slideY(begin: 0.08),
                     const SizedBox(height: 18),
                     _glassCard(
                       child: Column(
@@ -308,7 +333,7 @@ class _RecetaScreenState extends State<RecetaScreen> {
                           _sectionHeader(
                             icon: PhosphorIconsRegular.user,
                             eyebrow: 'Paciente',
-                            title: widget.pacienteNombre,
+                            title: _pacienteNombreVisible,
                             subtitle: _pacienteDetalle.isEmpty
                                 ? 'Completa la cobertura y el diagnostico antes de emitir la receta.'
                                 : 'Completa la cobertura y el diagnostico antes de emitir la receta. $_pacienteDetalle.',
@@ -400,7 +425,8 @@ class _RecetaScreenState extends State<RecetaScreen> {
                           ),
                           if (_medicamentoSeleccionado != null) ...[
                             const SizedBox(height: 10),
-                            _medicamentoSeleccionadoCard(_medicamentoSeleccionado!),
+                            _medicamentoSeleccionadoCard(
+                                _medicamentoSeleccionado!),
                           ],
                           if (_sugerenciasMedicamentos.isNotEmpty) ...[
                             const SizedBox(height: 10),
@@ -570,7 +596,9 @@ class _RecetaScreenState extends State<RecetaScreen> {
                     ? 'Generando receta...'
                     : 'Ver receta digital',
                 busy: _generando || _cargandoPaciente,
-                onTap: (_generando || _cargandoPaciente) ? null : _abrirRecetaDigital,
+                onTap: (_generando || _cargandoPaciente)
+                    ? null
+                    : _abrirRecetaDigital,
               ),
             ],
           ),
@@ -662,14 +690,15 @@ class _RecetaScreenState extends State<RecetaScreen> {
         labelStyle: GoogleFonts.manrope(color: _textMuted),
         filled: true,
         fillColor: Colors.white.withOpacity(0.05),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
           borderSide: BorderSide(color: Colors.white.withOpacity(0.08)),
         ),
         focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
-        borderSide: BorderSide(color: _primary, width: 1.6),
+          borderRadius: BorderRadius.circular(18),
+          borderSide: BorderSide(color: _primary, width: 1.6),
         ),
         suffixIcon: suffixIcon,
       ),

@@ -4,22 +4,30 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../globals.dart';
+import 'certificado_screen.dart';
+import 'medicacion_plan_screen.dart';
+import 'receta_screen.dart';
 
 class TeleconsultaRoomScreen extends StatefulWidget {
   final int consultaId;
   final int medicoId;
   final String roomUrl;
+  final String pacienteUuid;
+  final String pacienteNombre;
 
   const TeleconsultaRoomScreen({
     super.key,
     required this.consultaId,
     required this.medicoId,
     required this.roomUrl,
+    required this.pacienteUuid,
+    required this.pacienteNombre,
   });
 
   @override
@@ -30,6 +38,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
   static const Color _primary = Color(0xFF25D7C8);
   static const Color _bgBase = Color(0xFF06161D);
   static const Color _textMain = Color(0xFFE5F6F8);
+  static const Color _textDark = Color(0xFF04232A);
 
   late final WebViewController _controller;
   bool _loading = true;
@@ -108,6 +117,148 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     }
   }
 
+  Future<void> _abrirHerramientasClinicas() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF0D1E25),
+      barrierColor: Colors.black.withOpacity(0.38),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Herramientas clínicas',
+                style: GoogleFonts.manrope(
+                  color: _textMain,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                widget.pacienteNombre,
+                style: GoogleFonts.manrope(
+                  color: _textMain.withOpacity(0.72),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 16),
+              _toolTile(
+                sheetContext,
+                icon: PhosphorIconsRegular.fileText,
+                title: 'Crear certificado',
+                subtitle: 'Generar certificado médico para el paciente.',
+                page: CertificadoScreen(
+                  consultaId: widget.consultaId,
+                  medicoId: widget.medicoId,
+                  pacienteUuid: widget.pacienteUuid,
+                  pacienteNombre: widget.pacienteNombre,
+                ),
+              ),
+              _toolTile(
+                sheetContext,
+                icon: PhosphorIconsRegular.pill,
+                title: 'Crear receta',
+                subtitle: 'Emitir receta y dejarla disponible en DocYa.',
+                page: RecetaScreen(
+                  consultaId: widget.consultaId,
+                  medicoId: widget.medicoId,
+                  pacienteUuid: widget.pacienteUuid,
+                  pacienteNombre: widget.pacienteNombre,
+                ),
+              ),
+              _toolTile(
+                sheetContext,
+                icon: PhosphorIconsRegular.firstAidKit,
+                title: 'Cargar medicación',
+                subtitle: 'Agregar medicación al pastillero del paciente.',
+                page: MedicacionPlanScreen(
+                  consultaId: widget.consultaId,
+                  medicoId: widget.medicoId,
+                  pacienteUuid: widget.pacienteUuid,
+                  pacienteNombre: widget.pacienteNombre,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _toolTile(
+    BuildContext sheetContext, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Widget page,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: Colors.white.withOpacity(0.055),
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => page),
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: _primary.withOpacity(0.14),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, color: _primary, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: GoogleFonts.manrope(
+                          color: _textMain,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: GoogleFonts.manrope(
+                          color: _textMain.withOpacity(0.62),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -121,6 +272,34 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
           child: Stack(
             children: [
               Positioned.fill(child: WebViewWidget(controller: _controller)),
+              if (!_loading && !_finalizando)
+                Positioned(
+                  left: 16,
+                  bottom: 18,
+                  child: ElevatedButton.icon(
+                    onPressed: _abrirHerramientasClinicas,
+                    icon: const Icon(PhosphorIconsRegular.plusCircle, size: 19),
+                    label: Text(
+                      'Herramientas',
+                      style: GoogleFonts.manrope(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 13,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _primary,
+                      foregroundColor: _textDark,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                ),
               if (_loading || _finalizando)
                 Positioned.fill(
                   child: Container(

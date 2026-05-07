@@ -104,6 +104,8 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
           consultaId: data['id'],
           medicoId: widget.medicoId,
           roomUrl: url,
+          pacienteUuid: (data['paciente_uuid'] ?? '').toString(),
+          pacienteNombre: (data['paciente_nombre'] ?? 'Paciente').toString(),
         ),
       ),
     );
