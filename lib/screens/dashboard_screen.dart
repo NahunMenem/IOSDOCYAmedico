@@ -32,6 +32,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   int consultasNocturnasEfectivo = 0;
   int consultasDiurnasTarjeta = 0;
   int consultasNocturnasTarjeta = 0;
+  int teleconsultasTotales = 0;
+  double teleconsultasNeto = 0;
 
   double saldo = 0;
   double cobradoEfectivo = 0;
@@ -52,6 +54,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           .get(Uri.parse('$API_URL/auth/medico/${widget.medicoId}/stats'));
       final saldoRes = await http
           .get(Uri.parse('$API_URL/medicos/${widget.medicoId}/saldo'));
+      final teleRes = await http
+          .get(Uri.parse('$API_URL/medicos/${widget.medicoId}/teleconsulta-stats'));
 
       if (statsRes.statusCode == 200) {
         final data = jsonDecode(statsRes.body) as Map<String, dynamic>;
@@ -76,6 +80,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         saldo = double.tryParse('${saldoData['saldo']}') ?? 0;
       } else {
         saldo = 0;
+      }
+
+      if (teleRes.statusCode == 200) {
+        final teleData = jsonDecode(teleRes.body) as Map<String, dynamic>;
+        teleconsultasTotales = (teleData['total'] ?? 0) as int;
+        teleconsultasNeto    = double.tryParse('${teleData['neto_estimado']}') ?? 0;
       }
 
       cobradoEfectivo = _calcularCobradoEfectivo();
@@ -349,6 +359,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
             accent: const Color(0xFFF5B971),
           ),
         ),
+        if (tipo == 'medico') ...[
+          const SizedBox(width: 12),
+          Expanded(
+            child: _miniStatCard(
+              label: 'Teleconsultas',
+              value: '$teleconsultasTotales',
+              icon: PhosphorIconsRegular.videoCamera,
+              accent: const Color(0xFFA78BFA),
+            ),
+          ),
+        ],
       ],
     ).animate().fadeIn(duration: 320.ms, delay: 40.ms).slideY(begin: 0.08);
   }
@@ -478,6 +499,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
             tipo == 'medico' ? 'Medico' : 'Enfermero',
             PhosphorIconsRegular.stethoscope,
           ),
+          if (tipo == 'medico') ...[
+            const SizedBox(height: 10),
+            _detailRow(
+              'Teleconsultas esta semana',
+              '$teleconsultasTotales',
+              PhosphorIconsRegular.videoCamera,
+            ),
+            if (teleconsultasTotales > 0) ...[
+              const SizedBox(height: 10),
+              _detailRow(
+                'Neto estimado teleconsultas',
+                _money(teleconsultasNeto),
+                PhosphorIconsRegular.wallet,
+              ),
+            ],
+          ],
         ],
       ),
     ).animate().fadeIn(duration: 320.ms, delay: 100.ms).slideY(begin: 0.08);
