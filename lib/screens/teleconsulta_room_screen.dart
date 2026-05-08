@@ -13,6 +13,7 @@ import '../globals.dart';
 import 'certificado_screen.dart';
 import 'medicacion_plan_screen.dart';
 import 'receta_screen.dart';
+import 'teleconsulta_finalizada_medico_screen.dart';
 
 class TeleconsultaRoomScreen extends StatefulWidget {
   final int consultaId;
@@ -111,7 +112,13 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
         },
         body: jsonEncode({'medico_id': widget.medicoId}),
       );
-      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+      if (mounted) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => const TeleconsultaFinalizadaMedicoScreen(),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _finalizando = false);
     }
