@@ -259,12 +259,72 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     );
   }
 
+  Future<bool> _confirmarSalida() async {
+    return await showDialog<bool>(
+          context: context,
+          barrierColor: Colors.black87,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: const Color(0xFF102730),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            icon: const Icon(
+              PhosphorIconsRegular.videoCamera,
+              color: _primary,
+              size: 32,
+            ),
+            title: Text(
+              '¿Finalizar la teleconsulta?',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.manrope(
+                color: _textMain,
+                fontWeight: FontWeight.w900,
+                fontSize: 17,
+              ),
+            ),
+            content: Text(
+              'Si salís ahora se registrará el fin de la videollamada y el paciente será notificado.',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.manrope(
+                color: const Color(0xFF9FB6BD),
+                fontSize: 13.5,
+                height: 1.4,
+              ),
+            ),
+            actionsAlignment: MainAxisAlignment.center,
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                style: TextButton.styleFrom(
+                  foregroundColor: _primary,
+                  textStyle:
+                      GoogleFonts.manrope(fontWeight: FontWeight.w800),
+                ),
+                child: const Text('Continuar en llamada'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFFf87171),
+                  textStyle:
+                      GoogleFonts.manrope(fontWeight: FontWeight.w700),
+                ),
+                child: const Text('Finalizar y salir'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
-      onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) _finalizar();
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        final confirmar = await _confirmarSalida();
+        if (confirmar && mounted) _finalizar();
       },
       child: Scaffold(
         backgroundColor: _bgBase,

@@ -43,23 +43,32 @@ class _TeleconsultasPendientesScreenState
   Future<void> _fetch() async {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('auth_token_medico') ?? '';
-    final teleRes = await http.get(
-      Uri.parse('$API_URL/teleconsultas/pendientes'),
-      headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
-    );
+    final tipo = (prefs.getString('medico_tipo') ?? 'medico').toLowerCase().trim();
+    final esEnfermero = tipo == 'enfermero';
+
+    final items = <dynamic>[];
+
+    // Teleconsultas: solo para médicos (enfermeros no tienen)
+    if (!esEnfermero) {
+      final teleRes = await http.get(
+        Uri.parse('$API_URL/teleconsultas/pendientes'),
+        headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
+      );
+      if (teleRes.statusCode == 200) {
+        items.addAll((jsonDecode(teleRes.body) as List<dynamic>).map((item) {
+          final data = Map<String, dynamic>.from(item as Map);
+          data['canal_atencion'] ??= 'teleconsulta';
+          return data;
+        }));
+      }
+    }
+
+    // Consultas a domicilio: para todos (médicos y enfermeros)
     final domicilioRes = await http.get(
       Uri.parse('$API_URL/consultas/disponibles/${widget.medicoId}'),
       headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
     );
     if (!mounted) return;
-    final items = <dynamic>[];
-    if (teleRes.statusCode == 200) {
-      items.addAll((jsonDecode(teleRes.body) as List<dynamic>).map((item) {
-        final data = Map<String, dynamic>.from(item as Map);
-        data['canal_atencion'] ??= 'teleconsulta';
-        return data;
-      }));
-    }
     if (domicilioRes.statusCode == 200) {
       items.addAll((jsonDecode(domicilioRes.body) as List<dynamic>).map((item) {
         final data = Map<String, dynamic>.from(item as Map);
@@ -67,6 +76,8 @@ class _TeleconsultasPendientesScreenState
         return data;
       }));
     }
+
+    if (!mounted) return;
     setState(() {
       _loading = false;
       _items = items;
