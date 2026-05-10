@@ -23,8 +23,9 @@ DateTime? _parseBackendDateTime(dynamic raw) {
   final text = raw.toString().trim();
   if (text.isEmpty) return null;
 
-  return DateTime.tryParse(text) ??
-      DateTime.tryParse(text.replaceFirst(' ', 'T'));
+  final normalized = text.replaceFirst(' ', 'T');
+  final hasTimezone = RegExp(r'(Z|[+-]\d{2}:?\d{2})$').hasMatch(normalized);
+  return DateTime.tryParse(hasTimezone ? normalized : '$normalized-03:00');
 }
 
 int _segundosRestantesDesdeExpira(dynamic expiraEn, {int fallback = 30}) {

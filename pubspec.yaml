@@ -77,6 +77,7 @@ flutter:
     - assets/google_logo.png
     - assets/sounds/alert.mp3
     - assets/icons/icon.png
+    - imagenes-modal/
 
 
 

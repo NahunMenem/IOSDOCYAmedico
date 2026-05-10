@@ -20,11 +20,13 @@ import 'login_screen_pro.dart';
 class PerfilScreen extends StatefulWidget {
   final String nombreUsuario;
   final String medicoId;
+  final VoidCallback? onComoFunciona;
 
   const PerfilScreen({
     super.key,
     required this.nombreUsuario,
     required this.medicoId,
+    this.onComoFunciona,
   });
 
   @override
@@ -416,6 +418,16 @@ class _PerfilScreenState extends State<PerfilScreen> {
                         );
                       },
                     ).animate().fadeIn(duration: 500.ms).slideY(begin: 0.12),
+                    if (widget.onComoFunciona != null) ...[
+                      const SizedBox(height: 12),
+                      _actionCard(
+                        icon: Icons.help_outline_rounded,
+                        title: 'Como funciona DocYa Pro',
+                        subtitle:
+                            'Repasa el paso a paso para aceptar, atender y finalizar consultas.',
+                        onTap: widget.onComoFunciona!,
+                      ).animate().fadeIn(duration: 520.ms).slideY(begin: 0.12),
+                    ],
                     const SizedBox(height: 22),
                     _dangerButton(
                       icon: PhosphorIconsRegular.signOut,

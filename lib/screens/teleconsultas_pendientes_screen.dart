@@ -11,6 +11,16 @@ import '../globals.dart';
 import '../widgets/pro_ui.dart';
 import 'teleconsulta_detalle_screen.dart';
 
+DateTime? _parseBackendDateTimeArgentina(dynamic raw) {
+  if (raw == null) return null;
+  final text = raw.toString().trim();
+  if (text.isEmpty) return null;
+
+  final normalized = text.replaceFirst(' ', 'T');
+  final hasTimezone = RegExp(r'(Z|[+-]\d{2}:?\d{2})$').hasMatch(normalized);
+  return DateTime.tryParse(hasTimezone ? normalized : '$normalized-03:00');
+}
+
 class TeleconsultasPendientesScreen extends StatefulWidget {
   final int medicoId;
 
@@ -43,7 +53,8 @@ class _TeleconsultasPendientesScreenState
   Future<void> _fetch() async {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('auth_token_medico') ?? '';
-    final tipo = (prefs.getString('medico_tipo') ?? 'medico').toLowerCase().trim();
+    final tipo =
+        (prefs.getString('medico_tipo') ?? 'medico').toLowerCase().trim();
     final esEnfermero = tipo == 'enfermero';
 
     final items = <dynamic>[];
@@ -85,7 +96,7 @@ class _TeleconsultasPendientesScreenState
   }
 
   String _restante(dynamic raw) {
-    final exp = DateTime.tryParse((raw ?? '').toString());
+    final exp = _parseBackendDateTimeArgentina(raw);
     if (exp == null) return '-';
     final diff = exp.difference(DateTime.now());
     if (diff.isNegative) return 'Expirada';

@@ -30,6 +30,18 @@ class HomeMenu extends StatefulWidget {
 class _HomeMenuState extends State<HomeMenu> {
   int _selectedIndex = 0;
   String _tipoProfesional = 'medico';
+  bool _modalComoFuncionaMostrado = false;
+  final PageController _comoFuncionaController = PageController();
+
+  static const List<String> _imagenesComoFuncionaPro = [
+    'imagenes-modal/1-pro.png',
+    'imagenes-modal/2-pro.png',
+    'imagenes-modal/3-pro.png',
+    'imagenes-modal/4-pro.png',
+    'imagenes-modal/5-pro.png',
+    'imagenes-modal/6-pro.png',
+    'imagenes-modal/7-pro.png',
+  ];
 
   bool get _esMedico {
     final tipo = _tipoProfesional.toLowerCase().trim();
@@ -40,6 +52,15 @@ class _HomeMenuState extends State<HomeMenu> {
   void initState() {
     super.initState();
     _cargarTipoProfesional();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _mostrarComoFuncionaProSiCorresponde();
+    });
+  }
+
+  @override
+  void dispose() {
+    _comoFuncionaController.dispose();
+    super.dispose();
   }
 
   Future<void> _cargarTipoProfesional() async {
@@ -73,8 +94,218 @@ class _HomeMenuState extends State<HomeMenu> {
       PerfilScreen(
         nombreUsuario: widget.nombreUsuario,
         medicoId: widget.userId,
+        onComoFunciona: _mostrarModalComoFuncionaPro,
       ),
     ];
+  }
+
+  Future<void> _mostrarComoFuncionaProSiCorresponde() async {
+    if (!mounted ||
+        _modalComoFuncionaMostrado ||
+        _imagenesComoFuncionaPro.isEmpty) {
+      return;
+    }
+
+    _modalComoFuncionaMostrado = true;
+    final prefs = await SharedPreferences.getInstance();
+    final yaVisto = prefs.getBool('docya_pro_como_funciona_v1') ?? false;
+    if (yaVisto || !mounted) return;
+
+    await _mostrarModalComoFuncionaPro();
+    await prefs.setBool('docya_pro_como_funciona_v1', true);
+  }
+
+  Future<void> _mostrarModalComoFuncionaPro() async {
+    var paginaActual = 0;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final size = MediaQuery.of(context).size;
+            final isLastPage =
+                paginaActual == _imagenesComoFuncionaPro.length - 1;
+
+            return Dialog(
+              insetPadding:
+                  const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              backgroundColor: Colors.white,
+              child: Container(
+                height: size.height * 0.92,
+                constraints: BoxConstraints(
+                  maxWidth: 520,
+                  maxHeight: size.height * 0.92,
+                ),
+                padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(22),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.18),
+                      blurRadius: 26,
+                      offset: const Offset(0, 14),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.max,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: ProPalette.primary.withOpacity(0.14),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.help_rounded,
+                            color: ProPalette.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Como funciona DocYa Pro?',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.manrope(
+                                  color: const Color(0xFF071827),
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Guia paso a paso para profesionales.',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.manrope(
+                                  color: const Color(0xFF475569),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: PageView.builder(
+                          controller: _comoFuncionaController,
+                          itemCount: _imagenesComoFuncionaPro.length,
+                          onPageChanged: (index) {
+                            setDialogState(() => paginaActual = index);
+                          },
+                          itemBuilder: (context, index) {
+                            return ColoredBox(
+                              color: Colors.white,
+                              child: InteractiveViewer(
+                                minScale: 1,
+                                maxScale: 4,
+                                clipBehavior: Clip.hardEdge,
+                                boundaryMargin: EdgeInsets.zero,
+                                child: Image.asset(
+                                  _imagenesComoFuncionaPro[index],
+                                  fit: BoxFit.contain,
+                                  width: double.infinity,
+                                  height: double.infinity,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: List.generate(
+                        _imagenesComoFuncionaPro.length,
+                        (index) {
+                          final selected = index == paginaActual;
+                          return AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            width: selected ? 22 : 7,
+                            height: 7,
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? ProPalette.primary
+                                  : ProPalette.primary.withOpacity(0.25),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextButton(
+                            onPressed: () => Navigator.of(dialogContext).pop(),
+                            child: Text(
+                              'Omitir todo',
+                              style: GoogleFonts.manrope(
+                                color: ProPalette.primary,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: ProPalette.primary,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                            ),
+                            onPressed: () {
+                              if (isLastPage) {
+                                Navigator.of(dialogContext).pop();
+                                return;
+                              }
+
+                              _comoFuncionaController.nextPage(
+                                duration: const Duration(milliseconds: 260),
+                                curve: Curves.easeOutCubic,
+                              );
+                            },
+                            child: Text(
+                              isLastPage ? 'Empezar' : 'Continuar',
+                              style: GoogleFonts.manrope(
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   Future<void> _onItemTapped(int index) async {
@@ -174,7 +405,7 @@ class _HomeMenuState extends State<HomeMenu> {
                         NavigationDestination(
                           icon: Icon(PhosphorIconsRegular.mapTrifold),
                           selectedIcon: Icon(PhosphorIconsFill.mapTrifold),
-                          label: 'Consultas',
+                          label: 'inicio',
                         ),
                         NavigationDestination(
                           icon: Icon(PhosphorIconsRegular.videoCamera),
