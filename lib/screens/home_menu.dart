@@ -405,7 +405,7 @@ class _HomeMenuState extends State<HomeMenu> {
                         NavigationDestination(
                           icon: Icon(PhosphorIconsRegular.mapTrifold),
                           selectedIcon: Icon(PhosphorIconsFill.mapTrifold),
-                          label: 'inicio',
+                          label: 'inicioo',
                         ),
                         NavigationDestination(
                           icon: Icon(PhosphorIconsRegular.videoCamera),
