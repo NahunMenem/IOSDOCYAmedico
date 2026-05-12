@@ -584,6 +584,11 @@ Future<bool?> mostrarConsultaEntrante(
                                 datosMap['motivo'] ?? '-',
                                 compact: compact,
                               ),
+                              if (tipo == 'enfermero')
+                                _recordatorioDescartables(
+                                  datosMap['motivo'] ?? '',
+                                  compact: compact,
+                                ),
                               SizedBox(height: ultraCompact ? 6 : 8),
                               Row(
                                 children: [
@@ -924,6 +929,124 @@ Widget _metricPill(IconData icon, String text, {bool compact = false}) {
             color: const Color(0xFF0F172A),
             fontSize: compact ? 11.5 : 12.5,
             fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+Widget _recordatorioDescartables(String motivo, {bool compact = false}) {
+  final m = motivo.toLowerCase();
+  final esInyectable = m.contains('inyec') ||
+      m.contains('ampol') ||
+      m.contains('im/sc') ||
+      m.contains('intramuscul') ||
+      m.contains('subcutan');
+  final esCuracion = m.contains('curac') ||
+      m.contains('herida') ||
+      m.contains('apósito') ||
+      m.contains('aposito');
+
+  final String titulo;
+  final List<String> items;
+
+  if (esInyectable) {
+    titulo = 'Llevá para la aplicación';
+    items = [
+      'Jeringa y aguja del calibre indicado',
+      'Alcohol en gel y algodón',
+      'Guantes descartables',
+      'Bolsa para residuos patológicos',
+    ];
+  } else if (esCuracion) {
+    titulo = 'Llevá para la curación';
+    items = [
+      'Gasas estériles y apósitos',
+      'Suero fisiológico o agua oxigenada',
+      'Cinta adhesiva (micropore o fixomull)',
+      'Guantes descartables',
+    ];
+  } else {
+    titulo = 'Chequeá tu equipo antes de salir';
+    items = [
+      'Kit básico de enfermería',
+      'Guantes y descartables de rutina',
+      'Materiales según el servicio solicitado',
+    ];
+  }
+
+  return Container(
+    margin: EdgeInsets.only(bottom: compact ? 8 : 10),
+    padding: EdgeInsets.all(compact ? 12 : 14),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFFBEB),
+      borderRadius: BorderRadius.circular(compact ? 16 : 18),
+      border: Border.all(color: const Color(0xFFFDE68A)),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: compact ? 36 : 40,
+          height: compact ? 36 : 40,
+          decoration: BoxDecoration(
+            color: const Color(0xFFFEF3C7),
+            borderRadius: BorderRadius.circular(compact ? 12 : 14),
+          ),
+          child: Icon(
+            PhosphorIconsRegular.firstAidKit,
+            color: const Color(0xFFB45309),
+            size: compact ? 18 : 20,
+          ),
+        ),
+        SizedBox(width: compact ? 10 : 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                titulo,
+                style: GoogleFonts.manrope(
+                  fontWeight: FontWeight.w900,
+                  color: const Color(0xFF78350F),
+                  fontSize: compact ? 12 : 13,
+                ),
+              ),
+              SizedBox(height: compact ? 4 : 6),
+              ...items.map(
+                (item) => Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4, right: 6),
+                        child: Container(
+                          width: 5,
+                          height: 5,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFD97706),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          item,
+                          style: GoogleFonts.manrope(
+                            color: const Color(0xFF92400E),
+                            fontSize: compact ? 11.5 : 12.5,
+                            height: 1.4,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ],
