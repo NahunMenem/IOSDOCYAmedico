@@ -309,7 +309,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _docYaLogo() {
-    return Row(
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -351,6 +354,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
       ],
+      ),
     );
   }
 
@@ -497,8 +501,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               Align(
                 alignment: Alignment.centerRight,
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
                   decoration: BoxDecoration(
                     color: Colors.black.withOpacity(0.14),
                     borderRadius: BorderRadius.circular(999),
@@ -526,41 +529,40 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(height: 16),
               const Icon(
                 PhosphorIconsRegular.calendar,
                 color: Colors.white,
-                size: 22,
+                size: 20,
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Text(
                 'Proximo pago',
                 style: GoogleFonts.manrope(
                   color: Colors.white,
-                  fontSize: 15,
+                  fontSize: 14,
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              const SizedBox(height: 8),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  _formatLongDate(_proximoPago),
-                  style: GoogleFonts.manrope(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                  ),
+              const SizedBox(height: 6),
+              Text(
+                _formatLongDate(_proximoPago),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.manrope(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
+              const SizedBox(height: 2),
               Text(
                 'por transferencia bancaria',
-                maxLines: 2,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.manrope(
                   color: Colors.white.withOpacity(0.9),
-                  fontSize: 13,
-                  height: 1.3,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -575,7 +577,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 const SizedBox(height: 18),
                 Container(height: 1, color: Colors.white.withOpacity(0.24)),
                 const SizedBox(height: 18),
-                SizedBox(height: 142, child: right),
+                right,
               ],
             );
           }
@@ -589,7 +591,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 margin: const EdgeInsets.symmetric(horizontal: 28),
                 color: Colors.white.withOpacity(0.24),
               ),
-              Expanded(child: SizedBox(height: 150, child: right)),
+              Expanded(child: right),
             ],
           );
         },
