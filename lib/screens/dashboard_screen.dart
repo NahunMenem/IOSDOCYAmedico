@@ -254,17 +254,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
       '${_weekdayName(date.weekday)} ${date.day} de ${_monthName(date.month)}';
 
   Widget _dashboardHeader() {
-    return Row(
-      children: [
-        _roundButton(
-          icon: PhosphorIconsRegular.arrowLeft,
-          onTap: () {
-            if (Navigator.of(context).canPop()) Navigator.of(context).pop();
-          },
-        ),
-        const SizedBox(width: 14),
-        Expanded(child: _docYaLogo()),
-      ],
+    return SizedBox(
+      height: 52,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          _docYaLogo(),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: _roundButton(
+              icon: PhosphorIconsRegular.arrowLeft,
+              onTap: () {
+                if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+              },
+            ),
+          ),
+        ],
+      ),
     ).animate().fadeIn(duration: 240.ms);
   }
 
@@ -272,7 +278,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return Image.network(
       'https://res.cloudinary.com/dqsacd9ez/image/upload/v1757197807/docyapro_1_uxxdjx.png',
       height: 40,
-      alignment: Alignment.centerLeft,
+      alignment: Alignment.center,
       fit: BoxFit.contain,
       errorBuilder: (_, __, ___) => Text(
         'DocYa Pro',

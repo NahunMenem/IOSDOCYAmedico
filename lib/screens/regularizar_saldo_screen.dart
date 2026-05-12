@@ -100,15 +100,21 @@ class RegularizarSaldoScreen extends StatelessWidget {
   }
 
   Widget _header(BuildContext context) {
-    return Row(
-      children: [
-        _roundButton(
-          icon: PhosphorIconsRegular.caretLeft,
-          onTap: () => Navigator.of(context).pop(),
-        ),
-        const SizedBox(width: 18),
-        Expanded(child: _docYaLogo()),
-      ],
+    return SizedBox(
+      height: 52,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          _docYaLogo(),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: _roundButton(
+              icon: PhosphorIconsRegular.caretLeft,
+              onTap: () => Navigator.of(context).pop(),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
