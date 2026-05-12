@@ -15,7 +15,6 @@ DateTime? _parseBackendDateTimeArgentina(dynamic raw) {
   if (raw == null) return null;
   final text = raw.toString().trim();
   if (text.isEmpty) return null;
-
   final normalized = text.replaceFirst(' ', 'T');
   final hasTimezone = RegExp(r'(Z|[+-]\d{2}:?\d{2})$').hasMatch(normalized);
   return DateTime.tryParse(hasTimezone ? normalized : '$normalized-03:00');
@@ -23,7 +22,6 @@ DateTime? _parseBackendDateTimeArgentina(dynamic raw) {
 
 class TeleconsultasPendientesScreen extends StatefulWidget {
   final int medicoId;
-
   const TeleconsultasPendientesScreen({super.key, required this.medicoId});
 
   @override
@@ -34,6 +32,7 @@ class TeleconsultasPendientesScreen extends StatefulWidget {
 class _TeleconsultasPendientesScreenState
     extends State<TeleconsultasPendientesScreen> {
   Timer? _timer;
+  Timer? _tickTimer;
   bool _loading = true;
   List<dynamic> _items = [];
 
@@ -42,11 +41,16 @@ class _TeleconsultasPendientesScreenState
     super.initState();
     _fetch();
     _timer = Timer.periodic(const Duration(seconds: 10), (_) => _fetch());
+    // Tick each second to update countdowns
+    _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _tickTimer?.cancel();
     super.dispose();
   }
 
@@ -59,7 +63,6 @@ class _TeleconsultasPendientesScreenState
 
     final items = <dynamic>[];
 
-    // Teleconsultas: solo para médicos (enfermeros no tienen)
     if (!esEnfermero) {
       final teleRes = await http.get(
         Uri.parse('$API_URL/teleconsultas/pendientes'),
@@ -74,14 +77,14 @@ class _TeleconsultasPendientesScreenState
       }
     }
 
-    // Consultas a domicilio: para todos (médicos y enfermeros)
     final domicilioRes = await http.get(
       Uri.parse('$API_URL/consultas/disponibles/${widget.medicoId}'),
       headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
     );
     if (!mounted) return;
     if (domicilioRes.statusCode == 200) {
-      items.addAll((jsonDecode(domicilioRes.body) as List<dynamic>).map((item) {
+      items.addAll(
+          (jsonDecode(domicilioRes.body) as List<dynamic>).map((item) {
         final data = Map<String, dynamic>.from(item as Map);
         data['canal_atencion'] = 'domicilio';
         return data;
@@ -95,12 +98,11 @@ class _TeleconsultasPendientesScreenState
     });
   }
 
-  String _restante(dynamic raw) {
+  Duration? _restanteDuration(dynamic raw) {
     final exp = _parseBackendDateTimeArgentina(raw);
-    if (exp == null) return '-';
+    if (exp == null) return null;
     final diff = exp.difference(DateTime.now());
-    if (diff.isNegative) return 'Expirada';
-    return '${diff.inMinutes}:${diff.inSeconds.remainder(60).toString().padLeft(2, '0')}';
+    return diff.isNegative ? Duration.zero : diff;
   }
 
   String _ubicacion(Map<String, dynamic> consulta) {
@@ -118,72 +120,145 @@ class _TeleconsultasPendientesScreenState
           child: RefreshIndicator(
             onRefresh: _fetch,
             color: ProPalette.primary,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 110),
-              children: [
-                Text(
-                  'Disponibles',
-                  style: GoogleFonts.manrope(
-                    color: ProPalette.textMain,
-                    fontSize: 28,
-                    fontWeight: FontWeight.w900,
+            backgroundColor: ProPalette.bgSurface,
+            child: CustomScrollView(
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Consultas',
+                                style: GoogleFonts.manrope(
+                                  color: ProPalette.textMain,
+                                  fontSize: 30,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                            if (!_loading)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: ProPalette.primary.withOpacity(0.14),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: ProPalette.primary.withOpacity(0.3),
+                                  ),
+                                ),
+                                child: Text(
+                                  '${_items.length} disponibles',
+                                  style: GoogleFonts.manrope(
+                                    color: ProPalette.primary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'El primero en aceptar se queda con la consulta.',
+                          style: GoogleFonts.manrope(
+                            color: ProPalette.textMuted,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                      ],
+                    ),
                   ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  'Teleconsultas y consultas cercanas para aceptar ahora.',
-                  style: GoogleFonts.manrope(
-                    color: ProPalette.textMuted,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                ProHeroCard(
-                  icon: PhosphorIconsFill.stethoscope,
-                  eyebrow: 'Oportunidades activas',
-                  title: '${_items.length} disponibles',
-                  subtitle:
-                      'Gana el primer profesional que acepta. Si nadie toma una consulta, desaparece al vencer.',
-                ),
-                const SizedBox(height: 16),
                 if (_loading)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 80),
+                  const SliverFillRemaining(
                     child: Center(
-                        child: CircularProgressIndicator(
-                            color: ProPalette.primary)),
+                      child: CircularProgressIndicator(color: ProPalette.primary),
+                    ),
                   )
                 else if (_items.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 18),
-                    child: ProEmptyState(
-                      icon: PhosphorIconsRegular.videoCameraSlash,
-                      title: 'No hay consultas disponibles',
-                      subtitle:
-                          'Cuando un paciente solicite atencion online o a domicilio cerca tuyo, va a aparecer aca.',
+                  SliverFillRemaining(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            width: 80,
+                            height: 80,
+                            decoration: BoxDecoration(
+                              color: ProPalette.primary.withOpacity(0.1),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              PhosphorIconsRegular.clockCounterClockwise,
+                              color: ProPalette.primary.withOpacity(0.8),
+                              size: 36,
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          Text(
+                            'Sin consultas por ahora',
+                            style: GoogleFonts.manrope(
+                              color: ProPalette.textMain,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Cuando un paciente solicite atención online o a domicilio cerca tuyo, aparece acá.',
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.manrope(
+                              color: ProPalette.textMuted,
+                              fontSize: 13.5,
+                              height: 1.45,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   )
                 else
-                  ..._items.map((raw) {
-                    final c = raw as Map<String, dynamic>;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: _TeleconsultaCard(
-                        consulta: c,
-                        restante: _restante(c['expires_at'] ?? c['expira_en']),
-                        ubicacion: _ubicacion(c),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => TeleconsultaDetalleScreen(
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 110),
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) {
+                          final c = _items[index] as Map<String, dynamic>;
+                          final dur = _restanteDuration(
+                              c['expires_at'] ?? c['expira_en']);
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 14),
+                            child: _ConsultaCard(
                               consulta: c,
-                              medicoId: widget.medicoId,
+                              restante: dur,
+                              ubicacion: _ubicacion(c),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => TeleconsultaDetalleScreen(
+                                    consulta: c,
+                                    medicoId: widget.medicoId,
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
+                          );
+                        },
+                        childCount: _items.length,
                       ),
-                    );
-                  }),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -193,134 +268,312 @@ class _TeleconsultasPendientesScreenState
   }
 }
 
-class _TeleconsultaCard extends StatelessWidget {
+class _ConsultaCard extends StatelessWidget {
   final Map<String, dynamic> consulta;
-  final String restante;
+  final Duration? restante;
   final String ubicacion;
   final VoidCallback onTap;
 
-  const _TeleconsultaCard({
+  const _ConsultaCard({
     required this.consulta,
     required this.restante,
     required this.ubicacion,
     required this.onTap,
   });
 
+  bool get _esDomicilio =>
+      (consulta['canal_atencion'] ?? '').toString() == 'domicilio';
+
+  bool get _esEnfermero =>
+      (consulta['tipo'] ?? consulta['profesional_tipo'] ?? '').toString().toLowerCase().contains('enfer');
+
+  Widget? _recordatorioEnfermero(String motivo) {
+    if (!_esEnfermero) return null;
+    final m = motivo.toLowerCase();
+    final esInyectable = m.contains('inyec') || m.contains('im/sc') || m.contains('ampol') || m.contains('intramuscul');
+    final esCuracion = m.contains('curac') || m.contains('herida') || m.contains('aposito') || m.contains('apósito');
+    if (!esInyectable && !esCuracion) return null;
+
+    final texto = esInyectable
+        ? 'Llevá: jeringa, aguja, alcohol, guantes y bolsa patológica'
+        : 'Llevá: gasas, suero, cinta adhesiva y guantes';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFEF3C7).withOpacity(0.1),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFFDE68A).withOpacity(0.35)),
+      ),
+      child: Row(
+        children: [
+          const Icon(PhosphorIconsRegular.firstAidKit,
+              color: Color(0xFFFBBF24), size: 14),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              texto,
+              style: GoogleFonts.manrope(
+                color: const Color(0xFFFDE68A),
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                height: 1.3,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color get _accentColor =>
+      _esDomicilio ? ProPalette.primary : const Color(0xFF818CF8);
+
+  Color _timerColor() {
+    if (restante == null) return ProPalette.textMuted;
+    final secs = restante!.inSeconds;
+    if (secs > 20) return const Color(0xFF22C55E);
+    if (secs > 10) return const Color(0xFFF59E0B);
+    return const Color(0xFFEF4444);
+  }
+
+  String _timerText() {
+    if (restante == null) return '--:--';
+    if (restante == Duration.zero) return 'Vencida';
+    final m = restante!.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final s = restante!.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final esDomicilio =
-        (consulta['canal_atencion'] ?? '').toString() == 'domicilio';
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
-      child: ProGlassCard(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    final motivo = (consulta['motivo'] ?? '-').toString();
+    final esTele = !_esDomicilio;
+    final accent = _accentColor;
+    final timerColor = _timerColor();
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(22),
+        child: Ink(
+          decoration: BoxDecoration(
+            color: const Color(0xFF0C2330),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: accent.withOpacity(0.22),
+              width: 1,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.25),
+                blurRadius: 20,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // Barra lateral de color
                 Container(
-                  width: 42,
-                  height: 42,
+                  width: 4,
                   decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: ProPalette.primary.withOpacity(0.13),
-                    border:
-                        Border.all(color: ProPalette.primary.withOpacity(0.26)),
-                  ),
-                  child: Icon(
-                    esDomicilio
-                        ? PhosphorIconsRegular.houseLine
-                        : PhosphorIconsRegular.videoCamera,
-                    color: ProPalette.primary,
-                    size: 21,
+                    gradient: LinearGradient(
+                      colors: [accent, accent.withOpacity(0.3)],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                    ),
+                    borderRadius: const BorderRadius.only(
+                      topLeft: Radius.circular(22),
+                      bottomLeft: Radius.circular(22),
+                    ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                // Contenido
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${esDomicilio ? 'Domicilio' : 'Teleconsulta'} #${consulta['id']}',
-                        style: GoogleFonts.manrope(
-                          color: ProPalette.textMain,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Header: badge de tipo + timer
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: accent.withOpacity(0.14),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                    color: accent.withOpacity(0.35)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _esDomicilio
+                                        ? PhosphorIconsRegular.houseLine
+                                        : PhosphorIconsRegular.videoCamera,
+                                    color: accent,
+                                    size: 13,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    _esDomicilio
+                                        ? 'DOMICILIO'
+                                        : 'TELECONSULTA',
+                                    style: GoogleFonts.manrope(
+                                      color: accent,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 0.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Spacer(),
+                            // Timer
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: timerColor.withOpacity(0.12),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                    color: timerColor.withOpacity(0.3)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(PhosphorIconsRegular.timer,
+                                      color: timerColor, size: 12),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    _timerText(),
+                                    style: GoogleFonts.manrope(
+                                      color: timerColor,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      Text(
-                        ubicacion,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.manrope(
-                            color: ProPalette.textMuted, fontSize: 12.5),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: ProPalette.primary.withOpacity(0.10),
-                    borderRadius: BorderRadius.circular(999),
-                    border:
-                        Border.all(color: ProPalette.primary.withOpacity(0.22)),
-                  ),
-                  child: Text(
-                    restante,
-                    style: GoogleFonts.manrope(
-                      color: ProPalette.primary,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 12,
+                        const SizedBox(height: 10),
+                        // Ubicación
+                        Row(
+                          children: [
+                            Icon(
+                              _esDomicilio
+                                  ? PhosphorIconsRegular.mapPin
+                                  : PhosphorIconsRegular.globeSimple,
+                              color: ProPalette.textMuted,
+                              size: 13,
+                            ),
+                            const SizedBox(width: 5),
+                            Expanded(
+                              child: Text(
+                                ubicacion,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.manrope(
+                                  color: ProPalette.textMuted,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        // Motivo
+                        Text(
+                          motivo,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.manrope(
+                            color: ProPalette.textMain,
+                            fontSize: 14.5,
+                            height: 1.35,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        // Recordatorio descartables para enfermero
+                        if (_recordatorioEnfermero(motivo) != null) ...[
+                          const SizedBox(height: 10),
+                          _recordatorioEnfermero(motivo)!,
+                        ],
+                        const SizedBox(height: 12),
+                        // Footer: info + ver detalle
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 9, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.06),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _esDomicilio
+                                        ? PhosphorIconsRegular.car
+                                        : esTele &&
+                                                consulta[
+                                                        'necesita_certificado'] ==
+                                                    true
+                                            ? PhosphorIconsRegular.fileText
+                                            : PhosphorIconsRegular.fileDashed,
+                                    color: ProPalette.textMuted,
+                                    size: 12,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    _esDomicilio
+                                        ? '${consulta['distancia_km'] ?? '-'} km'
+                                        : consulta['necesita_certificado'] ==
+                                                true
+                                            ? 'Requiere certificado'
+                                            : 'Sin certificado',
+                                    style: GoogleFonts.manrope(
+                                      color: ProPalette.textMuted,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              'Ver detalle',
+                              style: GoogleFonts.manrope(
+                                color: accent,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(width: 3),
+                            Icon(PhosphorIconsRegular.caretRight,
+                                color: accent, size: 14),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Text(
-              (consulta['motivo'] ?? '-').toString(),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.manrope(
-                color: ProPalette.textMain.withOpacity(0.94),
-                fontSize: 14,
-                height: 1.35,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Icon(
-                  esDomicilio
-                      ? PhosphorIconsRegular.mapPin
-                      : consulta['necesita_certificado'] == true
-                          ? PhosphorIconsRegular.fileText
-                          : PhosphorIconsRegular.fileDashed,
-                  color: ProPalette.textMuted,
-                  size: 16,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    esDomicilio
-                        ? "A ${consulta['distancia_km'] ?? '-'} km de tu ubicacion"
-                        : consulta['necesita_certificado'] == true
-                            ? 'Requiere certificado medico'
-                            : 'No requiere certificado',
-                    style: GoogleFonts.manrope(
-                        color: ProPalette.textMuted, fontSize: 12.5),
-                  ),
-                ),
-                const Icon(PhosphorIconsRegular.caretRight,
-                    color: ProPalette.primary, size: 18),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
     );

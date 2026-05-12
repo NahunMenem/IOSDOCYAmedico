@@ -27,7 +27,8 @@ class TeleconsultaDetalleScreen extends StatefulWidget {
       _TeleconsultaDetalleScreenState();
 }
 
-class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
+class _TeleconsultaDetalleScreenState
+    extends State<TeleconsultaDetalleScreen> {
   bool _aceptando = false;
   Map<String, dynamic>? _detalle;
 
@@ -37,10 +38,13 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
       (_data['canal_atencion'] ?? '').toString() == 'domicilio';
 
   String _ubicacion(Map<String, dynamic> data) {
-    final direccion = (data['direccion'] ?? '').toString().trim();
-    if (direccion.isNotEmpty) return direccion;
+    final d = (data['direccion'] ?? '').toString().trim();
+    if (d.isNotEmpty) return d;
     return '${data['localidad'] ?? '-'}, ${data['provincia'] ?? '-'}';
   }
+
+  Color get _accent =>
+      _esDomicilio ? ProPalette.primary : const Color(0xFF818CF8);
 
   Future<void> _aceptar() async {
     setState(() => _aceptando = true);
@@ -61,14 +65,12 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
 
     if (res.statusCode != 200) {
       final detail = res.body.isNotEmpty
-          ? (jsonDecode(res.body)['detail'] ?? 'No se pudo aceptar la consulta')
+          ? (jsonDecode(res.body)['detail'] ?? 'No se pudo aceptar')
               .toString()
           : 'No se pudo aceptar la consulta';
       DocYaSnackbar.show(
         context,
-        title: _esDomicilio
-            ? 'Consulta no disponible'
-            : 'Teleconsulta no disponible',
+        title: 'No disponible',
         message: detail,
         type: SnackType.warning,
       );
@@ -76,14 +78,13 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
     }
 
     if (_esDomicilio) {
-      final data = {
-        ...widget.consulta,
-        'estado': 'aceptada',
-        'medico_id': widget.medicoId,
-      };
       Navigator.of(context).pushReplacement(
         buildConsultaRoute(
-          data: data,
+          data: {
+            ...widget.consulta,
+            'estado': 'aceptada',
+            'medico_id': widget.medicoId,
+          },
           profesionalId: widget.medicoId.toString(),
         ),
       );
@@ -116,101 +117,227 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
     final data = _data;
     final asignada =
         data['estado'] == 'asignada' || data['estado'] == 'en_videollamada';
+    final accent = _accent;
+    final motivo = (data['motivo'] ?? '-').toString();
 
     return Scaffold(
       backgroundColor: ProPalette.bgBase,
       body: ProBackground(
         child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
+          child: Column(
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(PhosphorIconsRegular.arrowLeft,
-                        color: ProPalette.textMain),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Teleconsulta #${data['id']}',
-                      style: GoogleFonts.manrope(
-                        color: ProPalette.textMain,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              ProHeroCard(
-                icon: _esDomicilio
-                    ? PhosphorIconsRegular.houseLine
-                    : PhosphorIconsFill.videoCamera,
-                eyebrow:
-                    _esDomicilio ? 'Atencion a domicilio' : 'Atencion online',
-                title: _ubicacion(data),
-                subtitle: asignada
-                    ? 'La sala Daily ya esta lista para ingresar.'
-                    : _esDomicilio
-                        ? 'Acepta solo si podes salir hacia el domicilio ahora.'
-                        : 'Revisa el motivo y acepta si podes atender ahora.',
-              ),
-              const SizedBox(height: 14),
-              ProGlassCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              // Header
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
+                child: Row(
                   children: [
-                    _sectionTitle('Motivo de consulta'),
-                    const SizedBox(height: 8),
+                    IconButton(
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      icon: const Icon(PhosphorIconsRegular.arrowLeft,
+                          color: ProPalette.textMain),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: accent.withOpacity(0.14),
+                        borderRadius: BorderRadius.circular(999),
+                        border:
+                            Border.all(color: accent.withOpacity(0.35)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _esDomicilio
+                                ? PhosphorIconsRegular.houseLine
+                                : PhosphorIconsRegular.videoCamera,
+                            color: accent,
+                            size: 13,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            _esDomicilio ? 'DOMICILIO' : 'TELECONSULTA',
+                            style: GoogleFonts.manrope(
+                              color: accent,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
                     Text(
-                      (data['motivo'] ?? '-').toString(),
+                      '#${data['id']}',
                       style: GoogleFonts.manrope(
-                        color: ProPalette.textMain,
+                        color: ProPalette.textMuted,
                         fontSize: 15,
-                        height: 1.45,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    _infoRow(
-                      icon: PhosphorIconsRegular.fileText,
-                      label: 'Certificado',
-                      value: data['necesita_certificado'] == true
-                          ? 'Sí requiere'
-                          : 'No requiere',
-                    ),
-                    _infoRow(
-                      icon: PhosphorIconsRegular.pulse,
-                      label: 'Estado',
-                      value: (data['estado'] ?? '-').toString(),
-                    ),
-                    if (asignada)
-                      _infoRow(
-                        icon: PhosphorIconsRegular.identificationCard,
-                        label: 'Paciente',
-                        value: (data['paciente_uuid'] ?? '-').toString(),
-                      ),
                   ],
                 ),
               ),
-              const SizedBox(height: 18),
-              ProPrimaryButton(
-                icon: asignada
-                    ? PhosphorIconsRegular.videoCamera
-                    : PhosphorIconsRegular.checkCircle,
-                label: asignada
-                    ? 'Entrar a videollamada'
-                    : _esDomicilio
-                        ? 'Aceptar consulta'
-                        : 'Aceptar teleconsulta',
-                busy: _aceptando,
-                onTap: _aceptando
-                    ? null
-                    : asignada
-                        ? () => _entrar(data)
-                        : _aceptar,
+              // Contenido scrollable
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
+                  children: [
+                    // Card de ubicación/tipo
+                    ProGlassCard(
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 52,
+                            height: 52,
+                            decoration: BoxDecoration(
+                              color: accent.withOpacity(0.14),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                  color: accent.withOpacity(0.3)),
+                            ),
+                            child: Icon(
+                              _esDomicilio
+                                  ? PhosphorIconsFill.houseLine
+                                  : PhosphorIconsFill.videoCamera,
+                              color: accent,
+                              size: 26,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  asignada
+                                      ? 'Sala lista para ingresar'
+                                      : _esDomicilio
+                                          ? 'Consulta a domicilio'
+                                          : 'Consulta online',
+                                  style: GoogleFonts.manrope(
+                                    color: ProPalette.textMuted,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  _ubicacion(data),
+                                  style: GoogleFonts.manrope(
+                                    color: ProPalette.textMain,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                    height: 1.25,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    // Motivo
+                    ProGlassCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(PhosphorIconsRegular.heartbeat,
+                                  color: accent, size: 16),
+                              const SizedBox(width: 6),
+                              Text(
+                                'MOTIVO DE CONSULTA',
+                                style: GoogleFonts.manrope(
+                                  color: accent,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.8,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            motivo,
+                            style: GoogleFonts.manrope(
+                              color: ProPalette.textMain,
+                              fontSize: 15.5,
+                              height: 1.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    // Info rows
+                    ProGlassCard(
+                      child: Column(
+                        children: [
+                          _infoRow(
+                            icon: PhosphorIconsRegular.fileText,
+                            label: 'Certificado',
+                            value: data['necesita_certificado'] == true
+                                ? 'Sí requiere'
+                                : 'No requiere',
+                            valueColor:
+                                data['necesita_certificado'] == true
+                                    ? const Color(0xFFF59E0B)
+                                    : ProPalette.textMuted,
+                          ),
+                          _divider(),
+                          _infoRow(
+                            icon: PhosphorIconsRegular.pulse,
+                            label: 'Estado',
+                            value: _estadoLabel(
+                                (data['estado'] ?? '-').toString()),
+                          ),
+                          if (_esDomicilio &&
+                              data['distancia_km'] != null) ...[
+                            _divider(),
+                            _infoRow(
+                              icon: PhosphorIconsRegular.car,
+                              label: 'Distancia',
+                              value: '${data['distancia_km']} km',
+                            ),
+                          ],
+                          if (!_esDomicilio) ...[
+                            _divider(),
+                            _infoRow(
+                              icon: PhosphorIconsRegular.globe,
+                              label: 'Modalidad',
+                              value: 'Video online',
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                  ],
+                ),
+              ),
+              // Botón aceptar fijo abajo
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
+                  child: _BotonAceptar(
+                    asignada: asignada,
+                    esDomicilio: _esDomicilio,
+                    aceptando: _aceptando,
+                    accent: accent,
+                    onTap: _aceptando
+                        ? null
+                        : asignada
+                            ? () => _entrar(data)
+                            : _aceptar,
+                  ),
+                ),
               ),
             ],
           ),
@@ -219,57 +346,149 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
     );
   }
 
-  Widget _sectionTitle(String text) {
-    return Text(
-      text,
-      style: GoogleFonts.manrope(
-        color: ProPalette.primary,
-        fontSize: 12,
-        fontWeight: FontWeight.w900,
-      ),
-    );
-  }
+  Widget _divider() => Divider(
+        color: Colors.white.withOpacity(0.07),
+        height: 1,
+        thickness: 1,
+      );
 
   Widget _infoRow({
     required IconData icon,
     required String label,
     required String value,
+    Color? valueColor,
   }) {
-    return Container(
-      margin: const EdgeInsets.only(top: 10),
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.045),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.08)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         children: [
-          Icon(icon, color: ProPalette.primary, size: 20),
+          Icon(icon, color: ProPalette.primary.withOpacity(0.8), size: 18),
           const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              label,
-              style: GoogleFonts.manrope(
-                color: ProPalette.textMuted,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-              ),
+          Text(
+            label,
+            style: GoogleFonts.manrope(
+              color: ProPalette.textMuted,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
             ),
           ),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.manrope(
-                color: ProPalette.textMain,
-                fontSize: 13.5,
-                fontWeight: FontWeight.w800,
-              ),
+          const Spacer(),
+          Text(
+            value,
+            style: GoogleFonts.manrope(
+              color: valueColor ?? ProPalette.textMain,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  String _estadoLabel(String estado) {
+    switch (estado) {
+      case 'buscando_medico':
+        return 'Buscando profesional';
+      case 'asignada':
+        return 'Asignada';
+      case 'en_videollamada':
+        return 'En videollamada';
+      case 'pendiente':
+        return 'Pendiente';
+      default:
+        return estado;
+    }
+  }
+}
+
+class _BotonAceptar extends StatelessWidget {
+  final bool asignada;
+  final bool esDomicilio;
+  final bool aceptando;
+  final Color accent;
+  final VoidCallback? onTap;
+
+  const _BotonAceptar({
+    required this.asignada,
+    required this.esDomicilio,
+    required this.aceptando,
+    required this.accent,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final label = asignada
+        ? 'Entrar a videollamada'
+        : esDomicilio
+            ? 'Aceptar y salir al domicilio'
+            : 'Aceptar teleconsulta';
+
+    final icon = asignada
+        ? PhosphorIconsFill.videoCamera
+        : PhosphorIconsFill.checkCircle;
+
+    final List<Color> gradientColors = asignada
+        ? [const Color(0xFF818CF8), const Color(0xFF6366F1)]
+        : esDomicilio
+            ? [ProPalette.primary, const Color(0xFF0EA5E9)]
+            : [const Color(0xFF818CF8), ProPalette.primary];
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(22),
+        child: Ink(
+          height: 60,
+          decoration: BoxDecoration(
+            gradient: onTap == null
+                ? null
+                : LinearGradient(
+                    colors: gradientColors,
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                  ),
+            color: onTap == null ? Colors.white12 : null,
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: onTap == null
+                ? null
+                : [
+                    BoxShadow(
+                      color: gradientColors.first.withOpacity(0.35),
+                      blurRadius: 20,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+          ),
+          child: Center(
+            child: aceptando
+                ? const SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: Colors.white,
+                    ),
+                  )
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icon, color: Colors.white, size: 22),
+                      const SizedBox(width: 10),
+                      Text(
+                        label,
+                        style: GoogleFonts.manrope(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
       ),
     );
   }
