@@ -11,15 +11,6 @@ import '../globals.dart';
 import '../widgets/pro_ui.dart';
 import 'teleconsulta_detalle_screen.dart';
 
-DateTime? _parseBackendDateTimeArgentina(dynamic raw) {
-  if (raw == null) return null;
-  final text = raw.toString().trim();
-  if (text.isEmpty) return null;
-  final normalized = text.replaceFirst(' ', 'T');
-  final hasTimezone = RegExp(r'(Z|[+-]\d{2}:?\d{2})$').hasMatch(normalized);
-  return DateTime.tryParse(hasTimezone ? normalized : '$normalized-03:00');
-}
-
 class TeleconsultasPendientesScreen extends StatefulWidget {
   final int medicoId;
   const TeleconsultasPendientesScreen({super.key, required this.medicoId});
@@ -32,7 +23,6 @@ class TeleconsultasPendientesScreen extends StatefulWidget {
 class _TeleconsultasPendientesScreenState
     extends State<TeleconsultasPendientesScreen> {
   Timer? _timer;
-  Timer? _tickTimer;
   bool _loading = true;
   List<dynamic> _items = [];
 
@@ -41,16 +31,11 @@ class _TeleconsultasPendientesScreenState
     super.initState();
     _fetch();
     _timer = Timer.periodic(const Duration(seconds: 10), (_) => _fetch());
-    // Tick each second to update countdowns
-    _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
-    });
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    _tickTimer?.cancel();
     super.dispose();
   }
 
@@ -96,13 +81,6 @@ class _TeleconsultasPendientesScreenState
       _loading = false;
       _items = items;
     });
-  }
-
-  Duration? _restanteDuration(dynamic raw) {
-    final exp = _parseBackendDateTimeArgentina(raw);
-    if (exp == null) return null;
-    final diff = exp.difference(DateTime.now());
-    return diff.isNegative ? Duration.zero : diff;
   }
 
   String _ubicacion(Map<String, dynamic> consulta) {
@@ -236,13 +214,10 @@ class _TeleconsultasPendientesScreenState
                       delegate: SliverChildBuilderDelegate(
                         (context, index) {
                           final c = _items[index] as Map<String, dynamic>;
-                          final dur = _restanteDuration(
-                              c['expires_at'] ?? c['expira_en']);
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 14),
                             child: _ConsultaCard(
                               consulta: c,
-                              restante: dur,
                               ubicacion: _ubicacion(c),
                               onTap: () => Navigator.of(context).push(
                                 MaterialPageRoute(
@@ -270,13 +245,11 @@ class _TeleconsultasPendientesScreenState
 
 class _ConsultaCard extends StatelessWidget {
   final Map<String, dynamic> consulta;
-  final Duration? restante;
   final String ubicacion;
   final VoidCallback onTap;
 
   const _ConsultaCard({
     required this.consulta,
-    required this.restante,
     required this.ubicacion,
     required this.onTap,
   });
@@ -329,28 +302,11 @@ class _ConsultaCard extends StatelessWidget {
   Color get _accentColor =>
       _esDomicilio ? ProPalette.primary : const Color(0xFF818CF8);
 
-  Color _timerColor() {
-    if (restante == null) return ProPalette.textMuted;
-    final secs = restante!.inSeconds;
-    if (secs > 20) return const Color(0xFF22C55E);
-    if (secs > 10) return const Color(0xFFF59E0B);
-    return const Color(0xFFEF4444);
-  }
-
-  String _timerText() {
-    if (restante == null) return '--:--';
-    if (restante == Duration.zero) return 'Vencida';
-    final m = restante!.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final s = restante!.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return '$m:$s';
-  }
-
   @override
   Widget build(BuildContext context) {
     final motivo = (consulta['motivo'] ?? '-').toString();
     final esTele = !_esDomicilio;
     final accent = _accentColor;
-    final timerColor = _timerColor();
 
     return Material(
       color: Colors.transparent,
@@ -399,7 +355,8 @@ class _ConsultaCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Header: badge de tipo + timer
+                        // Header: badge de tipo. La lista no vence consultas;
+                        // el tiempo solo se muestra en el modal entrante.
                         Row(
                           children: [
                             Container(
@@ -431,34 +388,6 @@ class _ConsultaCard extends StatelessWidget {
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w900,
                                       letterSpacing: 0.5,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const Spacer(),
-                            // Timer
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: timerColor.withOpacity(0.12),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                    color: timerColor.withOpacity(0.3)),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(PhosphorIconsRegular.timer,
-                                      color: timerColor, size: 12),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    _timerText(),
-                                    style: GoogleFonts.manrope(
-                                      color: timerColor,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w900,
                                     ),
                                   ),
                                 ],
