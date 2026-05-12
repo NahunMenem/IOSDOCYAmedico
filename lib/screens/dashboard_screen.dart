@@ -309,11 +309,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _docYaLogo() {
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: Alignment.centerLeft,
-      child: Row(
-      mainAxisSize: MainAxisSize.min,
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Text(
@@ -354,7 +350,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
       ],
-      ),
     );
   }
 
