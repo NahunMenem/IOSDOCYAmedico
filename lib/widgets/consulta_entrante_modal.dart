@@ -30,13 +30,12 @@ DateTime? _parseBackendDateTime(dynamic raw) {
   return DateTime.tryParse(hasTimezone ? normalized : '${normalized}Z');
 }
 
-int _segundosRestantesDesdeExpira(dynamic expiraEn, {int fallback = 30}) {
-  final parsed = _parseBackendDateTime(expiraEn);
-  if (parsed == null) return fallback;
-
-  final diffMs = parsed.difference(DateTime.now()).inMilliseconds;
-  if (diffMs <= 0) return 0;
-  return (diffMs / 1000).ceil();
+// Siempre devuelve 5 minutos completos desde que el médico abre el modal.
+// El expira_en del backend refleja CUÁNDO se asignó, pero el médico puede
+// tardar varios minutos en ver la notificación. El timer del front debe ser
+// independiente para darle siempre 5 min de ventana real.
+int _segundosRestantesDesdeExpira(dynamic expiraEn, {int fallback = 5 * 60}) {
+  return 5 * 60;
 }
 
 String _normalizarTipoProfesional(Map<String, dynamic> datos) {
@@ -347,6 +346,15 @@ Future<bool?> mostrarConsultaEntrante(
       _resetModalConsultaGuard();
       return null;
     }
+
+    // Avisar al backend que el médico abrió el modal → extiende expira_en 5 min
+    try {
+      await http.post(
+        Uri.parse('$API_URL/consultas/${datosMap["id"]}/modal_abierto'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'medico_id': profesionalId}),
+      ).timeout(const Duration(seconds: 5));
+    } catch (_) {}
 
     modalMostrado = true;
     final result = await showModalBottomSheet<bool>(
