@@ -104,10 +104,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
         periodo = (data['periodo'] ?? '').toString();
         consultasTotales = _toInt(data['consultas']);
         consultasDiurnasEfectivo = _toInt(data['consultas_diurnas_efectivo']);
-        consultasNocturnasEfectivo =
-            _toInt(data['consultas_nocturnas_efectivo']);
+        consultasNocturnasEfectivo = _toInt(data['consultas_nocturnas_efectivo']);
         consultasDiurnasTarjeta = _toInt(data['consultas_diurnas_tarjeta']);
         consultasNocturnasTarjeta = _toInt(data['consultas_nocturnas_tarjeta']);
+        // Monto real cobrado en efectivo desde la DB
+        cobradoEfectivo = _toDouble(data['cobrado_efectivo_real']);
       }
 
       if (saldoRes.statusCode == 200) {
@@ -122,8 +123,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         teleconsultasTotales = _toInt(teleData['total']);
         teleconsultasNeto = _toDouble(teleData['neto_estimado']);
       }
-
-      cobradoEfectivo = _calcularCobradoEfectivo();
       porCobrar = saldo > 0 ? saldo : 0;
       comisionPendiente = saldo < 0 ? saldo.abs() : 0;
 
@@ -154,15 +153,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   double _toDouble(dynamic value) {
     if (value is num) return value.toDouble();
     return double.tryParse('$value') ?? 0;
-  }
-
-  double _calcularCobradoEfectivo() {
-    final tarifaDiurna = tipo == 'medico' ? 30000 : 20000;
-    final tarifaNocturna = tipo == 'medico' ? 40000 : 30000;
-
-    final total = (consultasDiurnasEfectivo * tarifaDiurna) +
-        (consultasNocturnasEfectivo * tarifaNocturna);
-    return total.toDouble();
   }
 
   String _money(double value) {
