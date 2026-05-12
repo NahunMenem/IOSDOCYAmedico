@@ -264,46 +264,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
         const SizedBox(width: 14),
         Expanded(child: _docYaLogo()),
-        _roundButton(
-          icon: PhosphorIconsRegular.bell,
-          onTap: _cargarDatos,
-        ),
-        const SizedBox(width: 12),
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Container(
-              width: 68,
-              height: 68,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: const Color(0xFFE9F4F2),
-                border: Border.all(color: Colors.white, width: 4),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.08),
-                    blurRadius: 18,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: Icon(_rolIcon, color: _primaryDark, size: 32),
-            ),
-            Positioned(
-              right: 2,
-              bottom: 4,
-              child: Container(
-                width: 17,
-                height: 17,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1AC653),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 3),
-                ),
-              ),
-            ),
-          ],
-        ),
       ],
     ).animate().fadeIn(duration: 240.ms);
   }
@@ -354,67 +314,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _greetingRow() {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _esEnfermero ? 'Hola, profesional' : 'Hola, Dr. 👋',
-                style: GoogleFonts.manrope(
-                  color: _ink,
-                  fontSize: 30,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Container(
-                    width: 11,
-                    height: 11,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF0FBF68),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _esEnfermero
-                          ? 'Disponible para recibir servicios'
-                          : 'Disponible para recibir consultas',
-                      style: GoogleFonts.manrope(
-                        color: _primaryDark,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        OutlinedButton.icon(
-          onPressed: _cargarDatos,
-          icon: const Icon(PhosphorIconsRegular.calendarCheck, size: 18),
-          label: Text(
-            'Editar disponibilidad',
-            style: GoogleFonts.manrope(fontWeight: FontWeight.w900),
-          ),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: _primaryDark,
-            side: const BorderSide(color: Color(0xFFC9DCE0)),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(999),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          ),
-        ),
-      ],
+    return Text(
+      'Hola, 👋',
+      style: GoogleFonts.manrope(
+        color: _ink,
+        fontSize: 30,
+        fontWeight: FontWeight.w900,
+      ),
     );
   }
 
