@@ -25,7 +25,9 @@ DateTime? _parseBackendDateTime(dynamic raw) {
 
   final normalized = text.replaceFirst(' ', 'T');
   final hasTimezone = RegExp(r'(Z|[+-]\d{2}:?\d{2})$').hasMatch(normalized);
-  return DateTime.tryParse(hasTimezone ? normalized : '$normalized-03:00');
+  // El backend guarda expira_en en UTC (PostgreSQL NOW()). Si no trae TZ,
+  // se trata como UTC (Z) para que la diferencia con DateTime.now() sea correcta.
+  return DateTime.tryParse(hasTimezone ? normalized : '${normalized}Z');
 }
 
 int _segundosRestantesDesdeExpira(dynamic expiraEn, {int fallback = 30}) {
