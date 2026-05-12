@@ -108,42 +108,6 @@ class RegularizarSaldoScreen extends StatelessWidget {
         ),
         const SizedBox(width: 18),
         Expanded(child: _docYaLogo()),
-        _roundButton(icon: PhosphorIconsRegular.bell, onTap: () {}),
-        const SizedBox(width: 12),
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Container(
-              width: 62,
-              height: 62,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE9F4F2),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 4),
-              ),
-              child: Icon(
-                _esEnfermero
-                    ? PhosphorIconsRegular.firstAidKit
-                    : PhosphorIconsRegular.stethoscope,
-                color: _primaryDark,
-                size: 30,
-              ),
-            ),
-            Positioned(
-              right: 2,
-              bottom: 4,
-              child: Container(
-                width: 16,
-                height: 16,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1AC653),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 3),
-                ),
-              ),
-            ),
-          ],
-        ),
       ],
     );
   }
@@ -167,48 +131,19 @@ class RegularizarSaldoScreen extends StatelessWidget {
   }
 
   Widget _docYaLogo() {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Text(
-          'Doc',
-          style: GoogleFonts.manrope(
-            color: const Color(0xFF071B4D),
-            fontSize: 35,
-            height: 0.95,
-            fontWeight: FontWeight.w900,
-          ),
+    return Image.network(
+      'https://res.cloudinary.com/dqsacd9ez/image/upload/v1757197807/docyapro_1_uxxdjx.png',
+      height: 40,
+      alignment: Alignment.centerLeft,
+      fit: BoxFit.contain,
+      errorBuilder: (_, __, ___) => Text(
+        'DocYa Pro',
+        style: GoogleFonts.manrope(
+          color: _primaryDark,
+          fontSize: 22,
+          fontWeight: FontWeight.w900,
         ),
-        Text(
-          'Ya',
-          style: GoogleFonts.manrope(
-            color: _primary,
-            fontSize: 35,
-            height: 0.95,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Container(
-          margin: const EdgeInsets.only(bottom: 4),
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF059B92), Color(0xFF075A63)],
-            ),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Text(
-            'Pro',
-            style: GoogleFonts.manrope(
-              color: Colors.white,
-              fontSize: 15,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 
@@ -328,78 +263,91 @@ class RegularizarSaldoScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _cardTitle('Como funciona?'),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Expanded(
-                child: _step(
-                  icon: PhosphorIconsRegular.money,
-                  title: '1. Cobras en efectivo',
-                  subtitle: 'El paciente te paga la consulta en efectivo.',
-                  color: _primary,
-                ),
-              ),
-              const _Arrow(),
-              Expanded(
-                child: _step(
-                  icon: PhosphorIconsRegular.percent,
-                  title: '2. Ajuste DocYa (20%)',
-                  subtitle: 'Guardamos el 20% como saldo pendiente.',
-                  color: _danger,
-                ),
-              ),
-              const _Arrow(),
-              Expanded(
-                child: _step(
-                  icon: PhosphorIconsRegular.creditCard,
-                  title: '3. Se descuenta',
-                  subtitle: 'Cuando recibis pagos por la app, se descuenta.',
-                  color: const Color(0xFF2E86E6),
-                ),
-              ),
-            ],
+          const SizedBox(height: 16),
+          _step(
+            number: '1',
+            icon: PhosphorIconsRegular.money,
+            title: 'Cobras en efectivo',
+            subtitle: 'El paciente te paga la consulta directamente en efectivo.',
+            color: _primary,
+          ),
+          _stepArrow(),
+          _step(
+            number: '2',
+            icon: PhosphorIconsRegular.percent,
+            title: 'Ajuste DocYa (20%)',
+            subtitle: 'Guardamos el 20% como saldo pendiente de tu cuenta.',
+            color: _danger,
+          ),
+          _stepArrow(),
+          _step(
+            number: '3',
+            icon: PhosphorIconsRegular.creditCard,
+            title: 'Se descuenta automaticamente',
+            subtitle: 'Cuando recibis pagos por la app, el saldo se descuenta.',
+            color: const Color(0xFF2E86E6),
           ),
         ],
       ),
     );
   }
 
+  Widget _stepArrow() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 20),
+      child: Row(
+        children: [
+          const SizedBox(width: 28),
+          Icon(PhosphorIconsRegular.arrowDown, color: _muted, size: 18),
+        ],
+      ),
+    );
+  }
+
   Widget _step({
+    required String number,
     required IconData icon,
     required String title,
     required String subtitle,
     required Color color,
   }) {
-    return Column(
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          width: 76,
-          height: 76,
+          width: 52,
+          height: 52,
           decoration: BoxDecoration(
             color: color.withOpacity(0.12),
             shape: BoxShape.circle,
           ),
-          child: Icon(icon, color: color, size: 31),
+          child: Icon(icon, color: color, size: 24),
         ),
-        const SizedBox(height: 12),
-        Text(
-          title,
-          textAlign: TextAlign.center,
-          style: GoogleFonts.manrope(
-            color: _ink,
-            fontSize: 13.2,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          subtitle,
-          textAlign: TextAlign.center,
-          style: GoogleFonts.manrope(
-            color: _ink,
-            fontSize: 12,
-            height: 1.25,
-            fontWeight: FontWeight.w600,
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 4),
+              Text(
+                '$number. $title',
+                style: GoogleFonts.manrope(
+                  color: _ink,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                style: GoogleFonts.manrope(
+                  color: _muted,
+                  fontSize: 13,
+                  height: 1.35,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -949,18 +897,3 @@ class RegularizarSaldoScreen extends StatelessWidget {
   }
 }
 
-class _Arrow extends StatelessWidget {
-  const _Arrow();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.symmetric(horizontal: 12),
-      child: Icon(
-        PhosphorIconsRegular.arrowRight,
-        color: Color(0xFF64748B),
-        size: 24,
-      ),
-    );
-  }
-}

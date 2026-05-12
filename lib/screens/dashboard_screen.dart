@@ -269,47 +269,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _docYaLogo() {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Text(
-          'Doc',
-          style: GoogleFonts.manrope(
-            color: const Color(0xFF071B4D),
-            fontSize: 35,
-            height: 0.95,
-            fontWeight: FontWeight.w900,
-          ),
+    return Image.network(
+      'https://res.cloudinary.com/dqsacd9ez/image/upload/v1757197807/docyapro_1_uxxdjx.png',
+      height: 40,
+      alignment: Alignment.centerLeft,
+      fit: BoxFit.contain,
+      errorBuilder: (_, __, ___) => Text(
+        'DocYa Pro',
+        style: GoogleFonts.manrope(
+          color: _primaryDark,
+          fontSize: 22,
+          fontWeight: FontWeight.w900,
         ),
-        Text(
-          'Ya',
-          style: GoogleFonts.manrope(
-            color: _primary,
-            fontSize: 35,
-            height: 0.95,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Container(
-          margin: const EdgeInsets.only(bottom: 4),
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF059B92), Color(0xFF075A63)],
-            ),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Text(
-            'Pro',
-            style: GoogleFonts.manrope(
-              color: Colors.white,
-              fontSize: 15,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 
