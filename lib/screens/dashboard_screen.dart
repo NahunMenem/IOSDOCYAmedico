@@ -22,12 +22,14 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  static const _ink = Color(0xFF071827);
-  static const _muted = Color(0xFF64748B);
-  static const _primary = Color(0xFF0F9F95);
-  static const _primaryDark = Color(0xFF047B76);
-  static const _surface = Color(0xFFF7FBFA);
-  static const _line = Color(0xFFE2E8F0);
+  // Colores DocYa Pro — tema oscuro
+  static const _ink = Color(0xFFD3E5EF);       // textMain
+  static const _muted = Color(0xFFBBCAC6);     // textMuted
+  static const _primary = Color(0xFF4FDBC8);   // primary teal
+  static const _primaryDark = Color(0xFF0F9F95);
+  static const _surface = Color(0xFF04151C);   // bgBase
+  static const _cardBg = Color(0xFF0D1E25);    // bgSurface
+  static const _line = Color(0xFF1A3040);      // border dark
 
   bool cargando = true;
   List<dynamic> _actividades = [];
@@ -634,12 +636,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: const Color(0xFF1A2A18),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFFDE68A), width: 1.2),
+        border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.45), width: 1.2),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFFF59E0B).withOpacity(0.10),
+            color: const Color(0xFFF59E0B).withOpacity(0.08),
             blurRadius: 18,
             offset: const Offset(0, 6),
           ),
@@ -819,7 +821,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: TextButton(
               onPressed: _cargarDatos,
               style: TextButton.styleFrom(
-                backgroundColor: const Color(0xFFF1F5F9),
+                backgroundColor: const Color(0xFF12303A),
                 foregroundColor: _ink,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -1077,12 +1079,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: _cardBg,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: _line),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.045),
+            color: Colors.black.withOpacity(0.22),
             blurRadius: 22,
             offset: const Offset(0, 10),
           ),

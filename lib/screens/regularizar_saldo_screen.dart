@@ -20,14 +20,16 @@ class RegularizarSaldoScreen extends StatelessWidget {
     required this.tipoProfesional,
   });
 
-  static const _ink = Color(0xFF071827);
-  static const _muted = Color(0xFF64748B);
-  static const _primary = Color(0xFF0F9F95);
-  static const _primaryDark = Color(0xFF047B76);
-  static const _danger = Color(0xFFC83333);
+  // Colores DocYa Pro — tema oscuro
+  static const _ink = Color(0xFFD3E5EF);       // textMain
+  static const _muted = Color(0xFFBBCAC6);     // textMuted
+  static const _primary = Color(0xFF4FDBC8);   // primary teal
+  static const _primaryDark = Color(0xFF0F9F95);
+  static const _danger = Color(0xFFEF4444);
   static const _warning = Color(0xFFF59E0B);
-  static const _surface = Color(0xFFF7FBFA);
-  static const _line = Color(0xFFE2E8F0);
+  static const _surface = Color(0xFF04151C);   // bgBase
+  static const _cardBg = Color(0xFF0D1E25);    // bgSurface
+  static const _line = Color(0xFF1A3040);      // border dark
 
   static const _docyaAlias = 'DOCYA.SAS';
   static const _docyaWhatsAppPhone = '5491168700607';
@@ -120,10 +122,10 @@ class RegularizarSaldoScreen extends StatelessWidget {
 
   Widget _roundButton({required IconData icon, required VoidCallback onTap}) {
     return Material(
-      color: Colors.white,
+      color: _cardBg,
       shape: const CircleBorder(),
       elevation: 3,
-      shadowColor: Colors.black.withOpacity(0.08),
+      shadowColor: Colors.black.withOpacity(0.30),
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onTap,
@@ -203,9 +205,9 @@ class RegularizarSaldoScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFFBF3),
+        color: const Color(0xFF1E1A0A),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFF7D6A1)),
+        border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.4)),
       ),
       child: Row(
         children: [
@@ -545,7 +547,7 @@ class RegularizarSaldoScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: _cardBg,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: _line),
       ),
@@ -765,7 +767,7 @@ class RegularizarSaldoScreen extends StatelessWidget {
                 child: LinearProgressIndicator(
                   value: _usoLimite,
                   minHeight: 9,
-                  backgroundColor: const Color(0xFFE5E7EB),
+                  backgroundColor: const Color(0xFF1A3040),
                   valueColor: const AlwaysStoppedAnimation(_primary),
                 ),
               ),
@@ -887,12 +889,12 @@ class RegularizarSaldoScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: _cardBg,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: _line),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.045),
+            color: Colors.black.withOpacity(0.22),
             blurRadius: 22,
             offset: const Offset(0, 10),
           ),
