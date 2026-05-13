@@ -17,25 +17,13 @@ import '../widgets/docya_snackbar.dart';
 
 bool _modalConsultaAbierto = false;
 DateTime? _modalConsultaAbiertoDesde;
+const int _modalConsultaTimeoutSeconds = 20;
+const int _modalConsultaGuardSeconds = 30;
 
-DateTime? _parseBackendDateTime(dynamic raw) {
-  if (raw == null) return null;
-  final text = raw.toString().trim();
-  if (text.isEmpty) return null;
-
-  final normalized = text.replaceFirst(' ', 'T');
-  final hasTimezone = RegExp(r'(Z|[+-]\d{2}:?\d{2})$').hasMatch(normalized);
-  // El backend guarda expira_en en UTC (PostgreSQL NOW()). Si no trae TZ,
-  // se trata como UTC (Z) para que la diferencia con DateTime.now() sea correcta.
-  return DateTime.tryParse(hasTimezone ? normalized : '${normalized}Z');
-}
-
-// Siempre devuelve 5 minutos completos desde que el médico abre el modal.
-// El expira_en del backend refleja CUÁNDO se asignó, pero el médico puede
-// tardar varios minutos en ver la notificación. El timer del front debe ser
-// independiente para darle siempre 5 min de ventana real.
-int _segundosRestantesDesdeExpira(dynamic expiraEn, {int fallback = 5 * 60}) {
-  return 5 * 60;
+// El modal entrante es una alerta breve. La consulta sigue visible en
+// Consultas hasta que venza la ventana general definida por el backend.
+int _segundosRestantesModal(dynamic expiraEn) {
+  return _modalConsultaTimeoutSeconds;
 }
 
 String _normalizarTipoProfesional(Map<String, dynamic> datos) {
@@ -147,7 +135,8 @@ Future<bool?> mostrarConsultaEntrante(
   if (_modalConsultaAbierto) {
     final abiertoDesde = _modalConsultaAbiertoDesde;
     final vencido = abiertoDesde == null ||
-        DateTime.now().difference(abiertoDesde) > const Duration(seconds: 40);
+        DateTime.now().difference(abiertoDesde) >
+            const Duration(seconds: _modalConsultaGuardSeconds);
 
     if (vencido) {
       debugPrint('Guard del modal vencido; se resetea y se reintenta abrir');
@@ -164,7 +153,7 @@ Future<bool?> mostrarConsultaEntrante(
   Timer? timer;
   Timer? vibrationTimer;
   AudioPlayer? ringtonePlayer;
-  var segundosRestantes = 30;
+  var segundosRestantes = _modalConsultaTimeoutSeconds;
   var consultaExpirada = false;
   var accionEnCurso = false;
   var modalMostrado = false;
@@ -277,12 +266,10 @@ Future<bool?> mostrarConsultaEntrante(
       'Consulta recibida para modal: id=${datosMap["id"]}, estado=${datosMap["estado"]}',
     );
 
-    segundosRestantes = _segundosRestantesDesdeExpira(datosMap['expira_en']);
+    segundosRestantes = _segundosRestantesModal(datosMap['expira_en']);
     debugPrint(
       'Modal consulta ${datosMap["id"]}: segundos restantes calculados=$segundosRestantes',
     );
-    final usaCuentaRegresivaLocal =
-        _parseBackendDateTime(datosMap['expira_en']) == null;
 
     final pacienteNombre =
         (datosMap['paciente_nombre'] ?? 'Paciente').toString();
@@ -368,9 +355,8 @@ Future<bool?> mostrarConsultaEntrante(
         return StatefulBuilder(
           builder: (modalContext, setModalState) {
             timer ??= Timer.periodic(const Duration(seconds: 1), (t) async {
-              final nuevosSegundos = usaCuentaRegresivaLocal
-                  ? (segundosRestantes > 0 ? segundosRestantes - 1 : 0)
-                  : _segundosRestantesDesdeExpira(datosMap['expira_en']);
+              final nuevosSegundos =
+                  segundosRestantes > 0 ? segundosRestantes - 1 : 0;
 
               if (nuevosSegundos > 0) {
                 if (segundosRestantes != nuevosSegundos) {

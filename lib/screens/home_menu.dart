@@ -34,6 +34,7 @@ class _HomeMenuState extends State<HomeMenu> {
   final PageController _comoFuncionaController = PageController();
 
   static const List<String> _imagenesComoFuncionaPro = [
+    'imagenes-modal/0-pro.png.png',
     'imagenes-modal/1-pro.png',
     'imagenes-modal/2-pro.png',
     'imagenes-modal/3-pro.png',
@@ -108,11 +109,11 @@ class _HomeMenuState extends State<HomeMenu> {
 
     _modalComoFuncionaMostrado = true;
     final prefs = await SharedPreferences.getInstance();
-    final yaVisto = prefs.getBool('docya_pro_como_funciona_v1') ?? false;
+    final yaVisto = prefs.getBool('docya_pro_como_funciona_v2') ?? false;
     if (yaVisto || !mounted) return;
 
     await _mostrarModalComoFuncionaPro();
-    await prefs.setBool('docya_pro_como_funciona_v1', true);
+    await prefs.setBool('docya_pro_como_funciona_v2', true);
   }
 
   Future<void> _mostrarModalComoFuncionaPro() async {
@@ -405,12 +406,12 @@ class _HomeMenuState extends State<HomeMenu> {
                         NavigationDestination(
                           icon: Icon(PhosphorIconsRegular.mapTrifold),
                           selectedIcon: Icon(PhosphorIconsFill.mapTrifold),
-                          label: 'inicioo',
+                          label: 'Inicio',
                         ),
                         NavigationDestination(
                           icon: Icon(PhosphorIconsRegular.videoCamera),
                           selectedIcon: Icon(PhosphorIconsFill.videoCamera),
-                          label: 'consultas',
+                          label: 'Consultas',
                         ),
                         NavigationDestination(
                           icon:
