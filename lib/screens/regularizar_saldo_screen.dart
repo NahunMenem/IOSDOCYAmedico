@@ -140,7 +140,7 @@ class RegularizarSaldoScreen extends StatelessWidget {
 
   Widget _docYaLogo() {
     return Image.network(
-      'https://res.cloudinary.com/dqsacd9ez/image/upload/v1757197807/docyapro_1_uxxdjx.png',
+      'https://res.cloudinary.com/dqsacd9ez/image/upload/v1757197807/DOCYAPRO_BLANCO_eerxi3.png',
       height: 40,
       alignment: Alignment.centerLeft,
       fit: BoxFit.contain,
