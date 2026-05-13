@@ -631,65 +631,96 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _pendingBalanceCard() {
-    return _card(
+    return Container(
       padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFFDE68A), width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFF59E0B).withOpacity(0.10),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Fila ícono + título (sin botón inline)
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 48,
-                height: 48,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFFFA21A),
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFA21A).withOpacity(0.15),
                   shape: BoxShape.circle,
+                  border: Border.all(color: const Color(0xFFFFA21A).withOpacity(0.4)),
                 ),
                 child: const Icon(
                   PhosphorIconsRegular.warning,
-                  color: Colors.white,
-                  size: 25,
+                  color: Color(0xFFD97706),
+                  size: 22,
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Tenes un saldo pendiente de regularizar',
+                      'Saldo pendiente de regularizar',
                       style: GoogleFonts.manrope(
                         color: _ink,
-                        fontSize: 17,
+                        fontSize: 15,
                         fontWeight: FontWeight.w900,
+                        height: 1.2,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 5),
                     Text(
-                      'Cuando cobres por la app, se descontara automaticamente. Si preferis, podes regularizarlo ahora.',
+                      'Cuando cobres por la app, se descuenta automáticamente. Si preferís, podés regularizarlo ahora.',
                       style: GoogleFonts.manrope(
-                        color: _ink,
-                        fontSize: 13,
-                        height: 1.35,
+                        color: _muted,
+                        fontSize: 12.5,
+                        height: 1.45,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
-              _outlineAction(
-                'Regularizar saldo',
-                () => _openRegularizarSaldo(),
-              ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
+          // Botón ancho completo debajo del texto
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _openRegularizarSaldo,
+              icon: const Icon(PhosphorIconsRegular.arrowClockwise, size: 16),
+              label: Text(
+                'Regularizar saldo ahora',
+                style: GoogleFonts.manrope(fontWeight: FontWeight.w900, fontSize: 13.5),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFFD97706),
+                side: const BorderSide(color: Color(0xFFF59E0B), width: 1.4),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                padding: const EdgeInsets.symmetric(vertical: 13),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          // Límite y barra de progreso
           Row(
             children: [
               Expanded(
                 child: Text(
-                  'Tu limite de saldo pendiente es ${_money(_limiteSaldoPendiente)}',
+                  'Límite: ${_money(_limiteSaldoPendiente)}',
                   style: GoogleFonts.manrope(
                     color: _ink,
                     fontSize: 12.5,
@@ -698,7 +729,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ),
               Text(
-                'Utilizado: ${_money(_comisionDocYaEfectivo)} / ${_money(_limiteSaldoPendiente)}',
+                '${_money(_comisionDocYaEfectivo)} / ${_money(_limiteSaldoPendiente)}',
                 style: GoogleFonts.manrope(
                   color: _muted,
                   fontSize: 12.5,
@@ -717,14 +748,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
               valueColor: const AlwaysStoppedAnimation(Color(0xFFF59E0B)),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Align(
             alignment: Alignment.centerRight,
             child: Text(
               '${(_usoLimite * 100).round()}% usado',
               style: GoogleFonts.manrope(
-                color: const Color(0xFFEA7600),
-                fontSize: 13,
+                color: const Color(0xFFD97706),
+                fontSize: 12,
                 fontWeight: FontWeight.w900,
               ),
             ),
