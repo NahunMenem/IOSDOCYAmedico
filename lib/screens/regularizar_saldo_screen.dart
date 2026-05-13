@@ -390,9 +390,9 @@ class RegularizarSaldoScreen extends StatelessWidget {
               final left = Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFEDED),
+                  color: const Color(0xFF2A1010),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFF6D0D0)),
+                  border: Border.all(color: const Color(0xFF4A1E1E)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -629,9 +629,9 @@ class RegularizarSaldoScreen extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xFFF2FBFA),
+              color: const Color(0xFF0A2220),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFD3EFEC)),
+              border: Border.all(color: const Color(0xFF1A3D35)),
             ),
             child: Row(
               children: [
@@ -831,7 +831,7 @@ class RegularizarSaldoScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFFE4F8F0),
+        color: const Color(0xFF0D2520),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
@@ -850,13 +850,13 @@ class RegularizarSaldoScreen extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFEAF3FF),
+        color: const Color(0xFF0A1828),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFCFE1FF)),
+        border: Border.all(color: const Color(0xFF1A2E4A)),
       ),
       child: Row(
         children: [
-          const Icon(PhosphorIconsRegular.info, color: Color(0xFF1D68B7)),
+          const Icon(PhosphorIconsRegular.info, color: Color(0xFF5BA4F5)),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
