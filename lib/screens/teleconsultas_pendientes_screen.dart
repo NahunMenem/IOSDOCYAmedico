@@ -110,50 +110,103 @@ class _TeleconsultasPendientesScreenState
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Consultas',
-                                style: GoogleFonts.manrope(
-                                  color: ProPalette.textMain,
-                                  fontSize: 30,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                            ),
-                            if (!_loading)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: ProPalette.primary.withOpacity(0.14),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: ProPalette.primary.withOpacity(0.3),
-                                  ),
-                                ),
-                                child: Text(
-                                  '${_items.length} disponibles',
-                                  style: GoogleFonts.manrope(
-                                    color: ProPalette.primary,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
                         Text(
-                          'El primero en aceptar se queda con la consulta.',
+                          'Disponibles',
+                          style: GoogleFonts.manrope(
+                            color: ProPalette.textMain,
+                            fontSize: 32,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Teleconsultas y consultas cercanas para aceptar ahora.',
                           style: GoogleFonts.manrope(
                             color: ProPalette.textMuted,
                             fontSize: 13.5,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 18),
+                        // Tarjeta contador teal
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                ProPalette.primary.withOpacity(0.85),
+                                const Color(0xFF0D7A70),
+                              ],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(22),
+                            boxShadow: [
+                              BoxShadow(
+                                color: ProPalette.primary.withOpacity(0.25),
+                                blurRadius: 20,
+                                offset: const Offset(0, 8),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 56,
+                                height: 56,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withOpacity(0.15),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  PhosphorIconsRegular.stethoscope,
+                                  color: Colors.white,
+                                  size: 28,
+                                ),
+                              ),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'OPORTUNIDADES ACTIVAS',
+                                      style: GoogleFonts.manrope(
+                                        color: Colors.white.withOpacity(0.75),
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 0.8,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      _loading
+                                          ? '...'
+                                          : '${_items.length} disponibles',
+                                      style: GoogleFonts.manrope(
+                                        color: Colors.white,
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Gana el primer profesional que acepta. Si nadie toma una consulta, desaparece al vencer.',
+                                      style: GoogleFonts.manrope(
+                                        color: Colors.white.withOpacity(0.78),
+                                        fontSize: 12,
+                                        height: 1.35,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
                       ],
                     ),
                   ),
@@ -165,45 +218,46 @@ class _TeleconsultasPendientesScreenState
                     ),
                   )
                 else if (_items.isEmpty)
-                  SliverFillRemaining(
+                  SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            width: 80,
-                            height: 80,
-                            decoration: BoxDecoration(
-                              color: ProPalette.primary.withOpacity(0.1),
-                              shape: BoxShape.circle,
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0C1C24),
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(color: Colors.white.withOpacity(0.07)),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              PhosphorIconsRegular.videoCameraSlash,
+                              color: ProPalette.textMuted.withOpacity(0.5),
+                              size: 38,
                             ),
-                            child: Icon(
-                              PhosphorIconsRegular.clockCounterClockwise,
-                              color: ProPalette.primary.withOpacity(0.8),
-                              size: 36,
+                            const SizedBox(height: 16),
+                            Text(
+                              'No hay consultas disponibles',
+                              style: GoogleFonts.manrope(
+                                color: ProPalette.textMain,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 20),
-                          Text(
-                            'Sin consultas por ahora',
-                            style: GoogleFonts.manrope(
-                              color: ProPalette.textMain,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
+                            const SizedBox(height: 8),
+                            Text(
+                              'Cuando un paciente solicite atencion online o a domicilio cerca tuyo, va a aparecer aca.',
+                              textAlign: TextAlign.center,
+                              style: GoogleFonts.manrope(
+                                color: ProPalette.textMuted,
+                                fontSize: 13,
+                                height: 1.45,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Cuando un paciente solicite atención online o a domicilio cerca tuyo, aparece acá.',
-                            textAlign: TextAlign.center,
-                            style: GoogleFonts.manrope(
-                              color: ProPalette.textMuted,
-                              fontSize: 13.5,
-                              height: 1.45,
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   )
