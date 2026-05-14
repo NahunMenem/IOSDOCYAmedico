@@ -23,13 +23,13 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   // Colores DocYa Pro — tema oscuro
-  static const _ink = Color(0xFFD3E5EF);       // textMain
-  static const _muted = Color(0xFFBBCAC6);     // textMuted
-  static const _primary = Color(0xFF4FDBC8);   // primary teal
+  static const _ink = Color(0xFFD3E5EF); // textMain
+  static const _muted = Color(0xFFBBCAC6); // textMuted
+  static const _primary = Color(0xFF4FDBC8); // primary teal
   static const _primaryDark = Color(0xFF0F9F95);
-  static const _surface = Color(0xFF04151C);   // bgBase
-  static const _cardBg = Color(0xFF0D1E25);    // bgSurface
-  static const _line = Color(0xFF1A3040);      // border dark
+  static const _surface = Color(0xFF04151C); // bgBase
+  static const _cardBg = Color(0xFF0D1E25); // bgSurface
+  static const _line = Color(0xFF1A3040); // border dark
 
   bool cargando = true;
   List<dynamic> _actividades = [];
@@ -47,6 +47,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   double saldo = 0;
   double cobradoEfectivo = 0;
+  double cobradoApp = 0;
   double porCobrar = 0;
   double comisionPendiente = 0;
 
@@ -67,11 +68,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
       consultasDiurnasEfectivo + consultasNocturnasEfectivo;
 
   double get _efectivoProfesional => cobradoEfectivo * 0.80;
-  double get _comisionEfectivoEstimada => cobradoEfectivo * 0.20;
-  double get _comisionDocYaEfectivo =>
-      comisionPendiente > 0 ? comisionPendiente : _comisionEfectivoEstimada;
+  double get _comisionDocYaEfectivo => comisionPendiente;
+  double get _comisionEfectivoGenerada => cobradoEfectivo * 0.20;
+  double get _appBrutoEstimado => cobradoApp > 0 ? cobradoApp / 0.80 : 0;
+  double get _compensacionAplicada =>
+      (_comisionEfectivoGenerada - _comisionDocYaEfectivo)
+          .clamp(0, _comisionEfectivoGenerada)
+          .toDouble();
   double get _gananciaProfesional =>
-      _efectivoProfesional + porCobrar + (_esEnfermero ? 0 : teleconsultasNeto);
+      _efectivoProfesional +
+      cobradoApp +
+      (_esEnfermero ? 0 : teleconsultasNeto);
   double get _limiteSaldoPendiente => 40000;
   double get _usoLimite => _limiteSaldoPendiente <= 0
       ? 0
@@ -106,11 +113,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
         periodo = (data['periodo'] ?? '').toString();
         consultasTotales = _toInt(data['consultas']);
         consultasDiurnasEfectivo = _toInt(data['consultas_diurnas_efectivo']);
-        consultasNocturnasEfectivo = _toInt(data['consultas_nocturnas_efectivo']);
+        consultasNocturnasEfectivo =
+            _toInt(data['consultas_nocturnas_efectivo']);
         consultasDiurnasTarjeta = _toInt(data['consultas_diurnas_tarjeta']);
         consultasNocturnasTarjeta = _toInt(data['consultas_nocturnas_tarjeta']);
         // Monto real cobrado en efectivo desde la DB
         cobradoEfectivo = _toDouble(data['cobrado_efectivo_real']);
+        if (cobradoEfectivo == 0) {
+          cobradoEfectivo =
+              _montoDesdeDetallePagos(data['detalle_pagos'], 'efectivo');
+        }
+        cobradoApp = _toDouble(data['cobrado_app_neto_real']);
+        if (cobradoApp == 0) {
+          cobradoApp = _netoAppDesdeDetallePagos(data['detalle_pagos']);
+        }
       }
 
       if (saldoRes.statusCode == 200) {
@@ -155,6 +171,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
   double _toDouble(dynamic value) {
     if (value is num) return value.toDouble();
     return double.tryParse('$value') ?? 0;
+  }
+
+  double _netoAppDesdeDetallePagos(dynamic detalle) {
+    if (detalle is! Map) return 0;
+
+    var total = 0.0;
+    detalle.forEach((key, value) {
+      final metodo = key.toString().toLowerCase().trim();
+      if (metodo == 'efectivo') return;
+
+      if (value is Map) {
+        total += _toDouble(value['monto']);
+      }
+    });
+    return total;
+  }
+
+  double _montoDesdeDetallePagos(dynamic detalle, String metodoBuscado) {
+    if (detalle is! Map) return 0;
+
+    final item = detalle[metodoBuscado];
+    if (item is Map) {
+      return _toDouble(item['monto']);
+    }
+    return 0;
   }
 
   String _money(double value) {
@@ -306,7 +347,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
         boxShadow: [
           BoxShadow(
-            color: _primary.withOpacity(0.24),
+            color: _primary.withValues(alpha: 0.24),
             blurRadius: 22,
             offset: const Offset(0, 12),
           ),
@@ -356,13 +397,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ? 'Se te transferira el ${_formatLongDate(_proximoPago)}'
                     : 'No tenes pagos pendientes por app',
                 style: GoogleFonts.manrope(
-                  color: Colors.white.withOpacity(0.9),
+                  color: Colors.white.withValues(alpha: 0.9),
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 14),
-              _whitePillButton('Ver detalle del pago', _cargarDatos),
+              _whitePillButton('Ver detalle del pago', _openPaymentDetail),
             ],
           );
 
@@ -372,9 +413,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
               Align(
                 alignment: Alignment.centerRight,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
                   decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.14),
+                    color: Colors.black.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Row(
@@ -432,7 +474,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.manrope(
-                  color: Colors.white.withOpacity(0.9),
+                  color: Colors.white.withValues(alpha: 0.9),
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),
@@ -446,7 +488,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               children: [
                 left,
                 const SizedBox(height: 18),
-                Container(height: 1, color: Colors.white.withOpacity(0.24)),
+                Container(
+                    height: 1, color: Colors.white.withValues(alpha: 0.24)),
                 const SizedBox(height: 18),
                 right,
               ],
@@ -460,7 +503,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 width: 1,
                 height: 132,
                 margin: const EdgeInsets.symmetric(horizontal: 28),
-                color: Colors.white.withOpacity(0.24),
+                color: Colors.white.withValues(alpha: 0.24),
               ),
               Expanded(child: right),
             ],
@@ -508,7 +551,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       color: Colors.white,
       shape: const CircleBorder(),
       elevation: 4,
-      shadowColor: Colors.black.withOpacity(0.08),
+      shadowColor: Colors.black.withValues(alpha: 0.08),
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onTap,
@@ -533,7 +576,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _metricTile(
         icon: PhosphorIconsRegular.bank,
         title: 'Cobradas por la app',
-        amount: _money(porCobrar),
+        amount: _money(cobradoApp),
         subtitle: '${_capitalize(_consultaPlural)} pagadas desde la app',
         color: const Color(0xFF2E86E6),
       ),
@@ -586,7 +629,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: color.withOpacity(0.12),
+              color: color.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(15),
             ),
             child: Icon(icon, color: color, size: 22),
@@ -638,10 +681,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
       decoration: BoxDecoration(
         color: const Color(0xFF1A2A18),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.45), width: 1.2),
+        border: Border.all(
+            color: const Color(0xFFF59E0B).withValues(alpha: 0.45), width: 1.2),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFFF59E0B).withOpacity(0.08),
+            color: const Color(0xFFF59E0B).withValues(alpha: 0.08),
             blurRadius: 18,
             offset: const Offset(0, 6),
           ),
@@ -658,9 +702,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFA21A).withOpacity(0.15),
+                  color: const Color(0xFFFFA21A).withValues(alpha: 0.15),
                   shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFFFA21A).withOpacity(0.4)),
+                  border: Border.all(
+                      color: const Color(0xFFFFA21A).withValues(alpha: 0.4)),
                 ),
                 child: const Icon(
                   PhosphorIconsRegular.warning,
@@ -706,12 +751,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
               icon: const Icon(PhosphorIconsRegular.arrowClockwise, size: 16),
               label: Text(
                 'Regularizar saldo ahora',
-                style: GoogleFonts.manrope(fontWeight: FontWeight.w900, fontSize: 13.5),
+                style: GoogleFonts.manrope(
+                    fontWeight: FontWeight.w900, fontSize: 13.5),
               ),
               style: OutlinedButton.styleFrom(
                 foregroundColor: const Color(0xFFD97706),
                 side: const BorderSide(color: Color(0xFFF59E0B), width: 1.4),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
                 padding: const EdgeInsets.symmetric(vertical: 13),
               ),
             ),
@@ -798,13 +845,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
           else
             ..._actividades.map((c) {
               final consulta = c as Map<String, dynamic>;
-              final canal = (consulta['canal_atencion'] ?? 'domicilio').toString();
+              final canal =
+                  (consulta['canal_atencion'] ?? 'domicilio').toString();
               final esTele = canal == 'teleconsulta';
-              final motivo = (consulta['motivo'] ?? (esTele ? 'Teleconsulta' : _esEnfermero ? 'Servicio a domicilio' : 'Consulta a domicilio')).toString();
+              final motivo = (consulta['motivo'] ??
+                      (esTele
+                          ? 'Teleconsulta'
+                          : _esEnfermero
+                              ? 'Servicio a domicilio'
+                              : 'Consulta a domicilio'))
+                  .toString();
               final dir = (consulta['direccion'] ?? '').toString();
               final metodo = (consulta['metodo_pago'] ?? 'app').toString();
-              final fecha = (consulta['creado_en'] ?? consulta['inicio_atencion'] ?? '').toString();
-              final monto = _toDouble(consulta['monto'] ?? consulta['tarifa'] ?? 0);
+              final fecha =
+                  (consulta['creado_en'] ?? consulta['inicio_atencion'] ?? '')
+                      .toString();
+              final monto =
+                  _toDouble(consulta['monto'] ?? consulta['tarifa'] ?? 0);
               return _activityRow(
                 icon: esTele ? PhosphorIconsRegular.videoCamera : _rolIcon,
                 title: motivo,
@@ -843,8 +900,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     try {
       final dt = DateTime.parse(raw.replaceFirst(' ', 'T')).toLocal();
       final now = DateTime.now();
-      final esHoy = dt.year == now.year && dt.month == now.month && dt.day == now.day;
-      final hora = '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+      final esHoy =
+          dt.year == now.year && dt.month == now.month && dt.day == now.day;
+      final hora =
+          '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
       if (esHoy) return 'Hoy, $hora hs';
       return '${dt.day}/${dt.month}, $hora hs';
     } catch (_) {
@@ -877,7 +936,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: accent.withOpacity(0.12),
+              color: accent.withValues(alpha: 0.12),
               shape: BoxShape.circle,
             ),
             child: Icon(icon, color: accent, size: 22),
@@ -983,7 +1042,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: _primary.withOpacity(0.12),
+                  color: _primary.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
@@ -1022,6 +1081,263 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           const SizedBox(height: 14),
           _outlineAction('Mas informacion', _openRegularizarSaldo),
+        ],
+      ),
+    );
+  }
+
+  void _openPaymentDetail() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        return SafeArea(
+          child: Container(
+            margin: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+            decoration: BoxDecoration(
+              color: _cardBg,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: _line),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.36),
+                  blurRadius: 28,
+                  offset: const Offset(0, 12),
+                ),
+              ],
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 42,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: _line,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: _primary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: const Icon(
+                          PhosphorIconsRegular.receipt,
+                          color: _primary,
+                          size: 23,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Detalle del pago',
+                              style: GoogleFonts.manrope(
+                                color: _ink,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Asi se calcula lo disponible para cobrar.',
+                              style: GoogleFonts.manrope(
+                                color: _muted,
+                                fontSize: 13,
+                                height: 1.35,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  _detailSection(
+                    title: 'Consultas en efectivo',
+                    icon: PhosphorIconsRegular.money,
+                    color: const Color(0xFF58BFA4),
+                    rows: [
+                      _detailRow(
+                          'Recibiste del paciente', _money(cobradoEfectivo)),
+                      _detailRow(
+                        'Comision DocYa 20%',
+                        '-${_money(_comisionEfectivoGenerada)}',
+                        valueColor: const Color(0xFFF59E0B),
+                      ),
+                      _detailRow(
+                          'Tu neto por efectivo', _money(_efectivoProfesional)),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _detailSection(
+                    title: 'Consultas por la app',
+                    icon: PhosphorIconsRegular.bank,
+                    color: const Color(0xFF2E86E6),
+                    rows: [
+                      _detailRow('Paciente pago', _money(_appBrutoEstimado)),
+                      _detailRow('Tu neto 80%', _money(cobradoApp)),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _detailSection(
+                    title: 'Compensacion automatica',
+                    icon: PhosphorIconsRegular.arrowsClockwise,
+                    color: const Color(0xFFF59E0B),
+                    rows: [
+                      _detailRow(
+                        'Descontado de pagos por app',
+                        _compensacionAplicada > 0
+                            ? '-${_money(_compensacionAplicada)}'
+                            : _money(0),
+                        valueColor: const Color(0xFFF59E0B),
+                      ),
+                      _detailRow(
+                        'Ajuste pendiente actual',
+                        _comisionDocYaEfectivo > 0
+                            ? '-${_money(_comisionDocYaEfectivo)}'
+                            : _money(0),
+                        valueColor: _comisionDocYaEfectivo > 0
+                            ? const Color(0xFFF59E0B)
+                            : _primary,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(18),
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF078E86), Color(0xFF026B73)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Disponible para cobrar',
+                            style: GoogleFonts.manrope(
+                              color: Colors.white,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          _money(porCobrar),
+                          style: GoogleFonts.manrope(
+                            color: Colors.white,
+                            fontSize: 24,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'El disponible es el saldo final a transferir: pagos por app menos ajustes pendientes ya compensados.',
+                    style: GoogleFonts.manrope(
+                      color: _muted,
+                      fontSize: 12.5,
+                      height: 1.4,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _detailSection({
+    required String title,
+    required IconData icon,
+    required Color color,
+    required List<Widget> rows,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.035),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: color, size: 18),
+              const SizedBox(width: 8),
+              Text(
+                title,
+                style: GoogleFonts.manrope(
+                  color: _ink,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...rows,
+        ],
+      ),
+    );
+  }
+
+  Widget _detailRow(String label, String value, {Color? valueColor}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: GoogleFonts.manrope(
+                color: _muted,
+                fontSize: 13,
+                height: 1.25,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            value,
+            textAlign: TextAlign.right,
+            style: GoogleFonts.manrope(
+              color: valueColor ?? _ink,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
         ],
       ),
     );
@@ -1084,7 +1400,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         border: Border.all(color: _line),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.22),
+            color: Colors.black.withValues(alpha: 0.22),
             blurRadius: 22,
             offset: const Offset(0, 10),
           ),

@@ -330,6 +330,8 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
   }
 
   Future<void> _guardarYVerCertificado() async {
+    FocusScope.of(context).unfocus();
+
     final error = _validateForm();
     if (error != null) {
       _showSnack(
@@ -387,6 +389,7 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
   @override
   Widget build(BuildContext context) {
     final selected = _selectedTemplate;
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -400,172 +403,183 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
         backgroundColor: Colors.transparent,
         foregroundColor: _textMain,
       ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [_bgBase, _bgSurface, const Color(0xFF12303A)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
+      body: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => FocusScope.of(context).unfocus(),
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [_bgBase, _bgSurface, const Color(0xFF12303A)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
           ),
-        ),
-        child: Stack(
-          children: [
-            Positioned(
-              top: -90,
-              left: -40,
-              child: _ambientGlow(_secondary.withValues(alpha: 0.14), 220),
-            ),
-            Positioned(
-              bottom: -110,
-              right: -50,
-              child: _ambientGlow(_accent.withValues(alpha: 0.10), 250),
-            ),
-            SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 120),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _heroCard(selected)
-                        .animate()
-                        .fadeIn(duration: 350.ms)
-                        .slideY(begin: 0.08),
-                    const SizedBox(height: 18),
-                    _glassCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _sectionHeader(
-                            icon: PhosphorIconsRegular.sparkle,
-                            eyebrow: 'Modelo',
-                            title: 'Elegi el tipo de certificado',
-                            subtitle:
-                                'Cada modelo completa el PDF con el estilo DocYa y los campos correctos.',
-                          ),
-                          const SizedBox(height: 16),
-                          ..._templates.map(
-                            (template) => Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: _templateCard(template),
+          child: Stack(
+            children: [
+              Positioned(
+                top: -90,
+                left: -40,
+                child: _ambientGlow(_secondary.withValues(alpha: 0.14), 220),
+              ),
+              Positioned(
+                bottom: -110,
+                right: -50,
+                child: _ambientGlow(_accent.withValues(alpha: 0.10), 250),
+              ),
+              SafeArea(
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 120),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _heroCard(selected)
+                          .animate()
+                          .fadeIn(duration: 350.ms)
+                          .slideY(begin: 0.08),
+                      const SizedBox(height: 18),
+                      _glassCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _sectionHeader(
+                              icon: PhosphorIconsRegular.sparkle,
+                              eyebrow: 'Modelo',
+                              title: 'Elegi el tipo de certificado',
+                              subtitle:
+                                  'Cada modelo completa el PDF con el estilo DocYa y los campos correctos.',
                             ),
-                          ),
-                        ],
-                      ),
-                    ).animate().fadeIn(duration: 430.ms).slideY(begin: 0.1),
-                    const SizedBox(height: 18),
-                    _glassCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _sectionHeader(
-                            icon: PhosphorIconsRegular.user,
-                            eyebrow: 'Paciente',
-                            title: _pacienteNombreVisible,
-                            subtitle: _pacienteDetalle.isEmpty
-                                ? selected.blurb
-                                : '$selected.blurb $_pacienteDetalle.',
-                          ),
-                          const SizedBox(height: 18),
-                          if (selected.requiresDiagnosis) ...[
-                            _inputField(
-                              _diagnosticoCtrl,
-                              'Diagnostico',
-                              'Ej: Cuadro viral agudo',
-                              maxLines: 3,
-                            ),
-                            const SizedBox(height: 12),
-                          ],
-                          if (selected.requiresRestDays) ...[
-                            _inputField(
-                              _reposoCtrl,
-                              'Dias indicados',
-                              'Ej: 3',
-                              inputType: TextInputType.number,
-                            ),
-                            const SizedBox(height: 12),
-                          ],
-                          ...selected.fields.map((field) {
-                            final controller = _fieldControllers[field.key]!;
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: _inputField(
-                                controller,
-                                field.label,
-                                field.hint,
-                                inputType: _keyboardType(field.kind),
-                                maxLines: field.maxLines,
+                            const SizedBox(height: 16),
+                            ..._templates.map(
+                              (template) => Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: _templateCard(template),
                               ),
-                            );
-                          }),
-                          _inputField(
-                            _observacionesCtrl,
-                            'Observaciones',
-                            'Opcional: aclaraciones que quieras agregar al certificado',
-                            maxLines: 4,
-                          ),
-                        ],
-                      ),
-                    ).animate().fadeIn(duration: 500.ms).slideY(begin: 0.12),
-                    const SizedBox(height: 18),
-                    _glassCard(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            height: 44,
-                            width: 44,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(14),
-                              color: _primary.withValues(alpha: 0.14),
-                              border: Border.all(
-                                  color: _primary.withValues(alpha: 0.22)),
                             ),
-                            child: Icon(
-                              PhosphorIconsRegular.sealCheck,
-                              color: _primary,
-                              size: 22,
+                          ],
+                        ),
+                      ).animate().fadeIn(duration: 430.ms).slideY(begin: 0.1),
+                      const SizedBox(height: 18),
+                      _glassCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _sectionHeader(
+                              icon: PhosphorIconsRegular.user,
+                              eyebrow: 'Paciente',
+                              title: _pacienteNombreVisible,
+                              subtitle: _pacienteDetalle.isEmpty
+                                  ? selected.blurb
+                                  : '$selected.blurb $_pacienteDetalle.',
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _eyebrow('Salida profesional'),
-                                const SizedBox(height: 4),
-                                Text(
-                                  selected.title,
-                                  style: GoogleFonts.manrope(
-                                    color: _textMain,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 17,
-                                  ),
+                            const SizedBox(height: 18),
+                            if (selected.requiresDiagnosis) ...[
+                              _inputField(
+                                _diagnosticoCtrl,
+                                'Diagnostico',
+                                'Ej: Cuadro viral agudo',
+                                maxLines: 3,
+                              ),
+                              const SizedBox(height: 12),
+                            ],
+                            if (selected.requiresRestDays) ...[
+                              _inputField(
+                                _reposoCtrl,
+                                'Dias indicados',
+                                'Ej: 3',
+                                inputType: TextInputType.number,
+                              ),
+                              const SizedBox(height: 12),
+                            ],
+                            ...selected.fields.map((field) {
+                              final controller = _fieldControllers[field.key]!;
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: _inputField(
+                                  controller,
+                                  field.label,
+                                  field.hint,
+                                  inputType: _keyboardType(field.kind),
+                                  maxLines: field.maxLines,
                                 ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  'Se genera con el mismo diseÃ±o premium del recetario y se abre al finalizar.',
-                                  style: GoogleFonts.manrope(
-                                    color: _textMuted,
-                                    fontSize: 13,
-                                    height: 1.35,
-                                  ),
-                                ),
-                              ],
+                              );
+                            }),
+                            _inputField(
+                              _observacionesCtrl,
+                              'Observaciones',
+                              'Opcional: aclaraciones que quieras agregar al certificado',
+                              maxLines: 4,
                             ),
-                          ),
-                        ],
-                      ),
-                    ).animate().fadeIn(duration: 560.ms).slideY(begin: 0.14),
-                  ],
+                          ],
+                        ),
+                      ).animate().fadeIn(duration: 500.ms).slideY(begin: 0.12),
+                      const SizedBox(height: 18),
+                      _glassCard(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              height: 44,
+                              width: 44,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(14),
+                                color: _primary.withValues(alpha: 0.14),
+                                border: Border.all(
+                                    color: _primary.withValues(alpha: 0.22)),
+                              ),
+                              child: Icon(
+                                PhosphorIconsRegular.sealCheck,
+                                color: _primary,
+                                size: 22,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _eyebrow('Salida profesional'),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    selected.title,
+                                    style: GoogleFonts.manrope(
+                                      color: _textMain,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 17,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Se genera con el mismo diseÃ±o premium del recetario y se abre al finalizar.',
+                                    style: GoogleFonts.manrope(
+                                      color: _textMuted,
+                                      fontSize: 13,
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ).animate().fadeIn(duration: 560.ms).slideY(begin: 0.14),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(18, 10, 18, 18),
-        child: _footerAction(selected),
+      bottomNavigationBar: AnimatedPadding(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        padding: EdgeInsets.only(bottom: keyboardInset),
+        child: SafeArea(
+          minimum: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+          child: _footerAction(selected),
+        ),
       ),
     );
   }
@@ -858,6 +872,14 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
       controller: controller,
       keyboardType: inputType,
       maxLines: maxLines,
+      textInputAction:
+          maxLines > 1 ? TextInputAction.newline : TextInputAction.done,
+      onEditingComplete: () {
+        if (maxLines == 1) {
+          FocusScope.of(context).unfocus();
+        }
+      },
+      onTapOutside: (_) => FocusScope.of(context).unfocus(),
       style: GoogleFonts.manrope(color: _textMain),
       cursorColor: _accent,
       decoration: InputDecoration(

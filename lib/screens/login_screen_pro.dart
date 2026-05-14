@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:http/http.dart' as http;
@@ -229,7 +231,21 @@ class _LoginScreenProState extends State<LoginScreenPro>
     setState(() => _loading = false);
     debugPrint("🔐 Login pro: respuesta recibida ok=${loginData != null}");
 
-    if (loginData != null) {
+    if (!mounted) return;
+
+    if (loginData != null && loginData['status'] == 403) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => CuentaEnRevisionScreen(
+            email: _usuario.text.trim(),
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (loginData != null && loginData['ok'] != false) {
       await _finishSuccessfulLogin(loginData);
     } else {
       DocYaSnackbar.show(
@@ -254,6 +270,50 @@ class _LoginScreenProState extends State<LoginScreenPro>
         context,
         title: "Google no disponible",
         message: loginData["detail"] ?? "No se pudo iniciar sesión con Google.",
+        type: SnackType.error,
+      );
+      return;
+    }
+
+    if (loginData["perfil_completo"] != true) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => RegisterScreenPro(googleAuthData: loginData),
+        ),
+      );
+      return;
+    }
+
+    if (loginData["validado"] != true ||
+        loginData["matricula_validada"] != true) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => CuentaEnRevisionScreen(
+            nombre: loginData["full_name"]?.toString(),
+            email: loginData["email"]?.toString(),
+          ),
+        ),
+      );
+      return;
+    }
+
+    await _finishSuccessfulLogin(loginData);
+  }
+
+  Future<void> _submitApple() async {
+    setState(() => _loading = true);
+    final loginData = await _auth.loginMedicoWithApple();
+    setState(() => _loading = false);
+
+    if (!mounted || loginData == null) return;
+
+    if (loginData["ok"] != true) {
+      DocYaSnackbar.show(
+        context,
+        title: "Apple no disponible",
+        message: loginData["detail"] ?? "No se pudo iniciar sesión con Apple.",
         type: SnackType.error,
       );
       return;
@@ -495,6 +555,10 @@ class _LoginScreenProState extends State<LoginScreenPro>
                           _buildLoginButton(kPrimary),
                           const SizedBox(height: 14),
                           _buildGoogleButton(),
+                          if (Platform.isIOS) ...[
+                            const SizedBox(height: 12),
+                            _buildAppleButton(),
+                          ],
                           const SizedBox(height: 18),
                           _registerLink(context),
                         ],
@@ -611,6 +675,33 @@ class _LoginScreenProState extends State<LoginScreenPro>
             const SizedBox(width: 10),
             Text(
               "Continuar con Google",
+              style: GoogleFonts.manrope(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+                fontSize: 15,
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _buildAppleButton() => OutlinedButton(
+        onPressed: _loading ? null : _submitApple,
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(double.infinity, 54),
+          side: BorderSide(color: Colors.white.withOpacity(0.16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          backgroundColor: Colors.white.withOpacity(0.04),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const FaIcon(FontAwesomeIcons.apple, color: Colors.white, size: 22),
+            const SizedBox(width: 10),
+            Text(
+              "Continuar con Apple",
               style: GoogleFonts.manrope(
                 color: Colors.white,
                 fontWeight: FontWeight.w700,

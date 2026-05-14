@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 class AuthService {
   static const String baseUrl =
@@ -34,6 +35,15 @@ class AuthService {
             body: jsonEncode({'email': email, 'password': password}),
           )
           .timeout(_requestTimeout);
+
+      if (res.statusCode == 403) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        return {
+          'ok': false,
+          'status': 403,
+          'detail': data['detail'] ?? '',
+        };
+      }
 
       if (res.statusCode != 200) {
         return null;
@@ -140,6 +150,79 @@ class AuthService {
         'ok': false,
         'detail': 'Error de conexion con Google: $e',
       };
+    }
+  }
+
+  Future<Map<String, dynamic>?> loginMedicoWithApple() async {
+    try {
+      final credential = await SignInWithApple.getAppleIDCredential(
+        scopes: [
+          AppleIDAuthorizationScopes.email,
+          AppleIDAuthorizationScopes.fullName,
+        ],
+      );
+
+      final identityToken = credential.identityToken;
+      if (identityToken == null || identityToken.isEmpty) {
+        return {
+          'ok': false,
+          'detail': 'Apple no devolvió un token válido.',
+        };
+      }
+
+      final nameParts = [credential.givenName, credential.familyName]
+          .where((s) => s != null && s!.isNotEmpty)
+          .map((s) => s!)
+          .toList();
+      final fullName = nameParts.join(' ');
+
+      final res = await http
+          .post(
+            Uri.parse('$baseUrl/auth/apple_medico'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'identity_token': identityToken,
+              if (fullName.isNotEmpty) 'full_name': fullName,
+              if (credential.email != null) 'email': credential.email,
+            }),
+          )
+          .timeout(_requestTimeout);
+
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode != 200) {
+        return {
+          'ok': false,
+          'detail': data['detail'] ?? 'No se pudo continuar con Apple.',
+        };
+      }
+
+      final medico = (data['medico'] as Map?)?.cast<String, dynamic>() ?? {};
+      final token = (data['access_token'] ?? '').toString();
+      if (token.isNotEmpty) {
+        await saveToken('auth_token_medico', token);
+      }
+
+      return {
+        'ok': true,
+        'access_token': token,
+        'medico_id': (data['medico_id'] ?? medico['id']).toString(),
+        'full_name': data['full_name'] ??
+            medico['full_name'] ??
+            (fullName.isNotEmpty ? fullName : 'Profesional'),
+        'email': medico['email'] ?? credential.email,
+        'tipo': data['tipo'] ?? medico['tipo'] ?? 'medico',
+        'validado': data['validado'] ?? medico['validado'] ?? true,
+        'matricula_validada':
+            data['matricula_validada'] ?? medico['matricula_validada'] ?? false,
+        'perfil_completo':
+            data['perfil_completo'] ?? medico['perfil_completo'] ?? false,
+        'foto_perfil': medico['foto_perfil'],
+      };
+    } on SignInWithAppleAuthorizationException catch (e) {
+      if (e.code == AuthorizationErrorCode.canceled) return null;
+      return {'ok': false, 'detail': 'Error de Apple: ${e.message}'};
+    } catch (e) {
+      return {'ok': false, 'detail': 'Error de conexión con Apple: $e'};
     }
   }
 

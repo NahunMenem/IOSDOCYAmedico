@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:country_picker/country_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_places_flutter/google_places_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -284,6 +286,59 @@ class _RegisterScreenProState extends State<RegisterScreenPro> {
     );
   }
 
+  Future<void> _submitApple() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    final loginData = await _auth.loginMedicoWithApple();
+
+    setState(() => _loading = false);
+    if (!mounted || loginData == null) return;
+
+    if (loginData['ok'] != true) {
+      DocYaSnackbar.show(
+        context,
+        title: 'Apple no disponible',
+        message: loginData['detail'] ?? 'No se pudo continuar con Apple.',
+        type: SnackType.error,
+      );
+      return;
+    }
+
+    if (loginData['perfil_completo'] != true) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => RegisterScreenPro(googleAuthData: loginData),
+        ),
+      );
+      return;
+    }
+
+    if (loginData['validado'] != true ||
+        loginData['matricula_validada'] != true) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => CuentaEnRevisionScreen(
+            nombre: loginData['full_name']?.toString(),
+            email: loginData['email']?.toString(),
+          ),
+        ),
+      );
+      return;
+    }
+
+    DocYaSnackbar.show(
+      context,
+      title: 'Cuenta ya registrada',
+      message: 'Ingresá desde la pantalla de inicio con Apple.',
+      type: SnackType.info,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -322,7 +377,7 @@ class _RegisterScreenProState extends State<RegisterScreenPro> {
                         const ProEyebrow(text: 'Registro rápido'),
                         const SizedBox(height: 10),
                         Text(
-                          'Empezá con Google y después completá solo tu información profesional obligatoria.',
+                          'Empezá con Google o Apple y después completá solo tu información profesional obligatoria.',
                           style: GoogleFonts.manrope(
                             color: Colors.white.withOpacity(0.84),
                             height: 1.4,
@@ -330,6 +385,10 @@ class _RegisterScreenProState extends State<RegisterScreenPro> {
                         ),
                         const SizedBox(height: 14),
                         _googleButton(),
+                        if (Platform.isIOS) ...[
+                          const SizedBox(height: 10),
+                          _appleButton(),
+                        ],
                       ],
                     ),
                   ),
@@ -706,6 +765,36 @@ class _RegisterScreenProState extends State<RegisterScreenPro> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
+      ),
+    );
+  }
+
+  Widget _appleButton() {
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        onPressed: _loading ? null : _submitApple,
+        style: OutlinedButton.styleFrom(
+          side: BorderSide(color: Colors.white.withOpacity(0.18)),
+          backgroundColor: Colors.white,
+          foregroundColor: const Color(0xFF032229),
+          padding: const EdgeInsets.symmetric(vertical: 15),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+        ),
+        icon: const FaIcon(
+          FontAwesomeIcons.apple,
+          size: 22,
+          color: Color(0xFF032229),
+        ),
+        label: Text(
+          'Registrarme con Apple',
+          style: GoogleFonts.manrope(
+            fontWeight: FontWeight.w800,
+            fontSize: 15,
+          ),
+        ),
       ),
     );
   }

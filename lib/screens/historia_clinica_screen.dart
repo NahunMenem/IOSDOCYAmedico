@@ -68,14 +68,18 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        backgroundColor: isError ? const Color(0xFFB91C1C) : const Color(0xFF0F766E),
+        backgroundColor:
+            isError ? const Color(0xFFB91C1C) : const Color(0xFF0F766E),
         content: Text(message),
       ),
     );
   }
 
   Future<void> _guardarHistoria() async {
-    if (_motivoCtrl.text.trim().isEmpty || _diagnosticoCtrl.text.trim().isEmpty) {
+    FocusScope.of(context).unfocus();
+
+    if (_motivoCtrl.text.trim().isEmpty ||
+        _diagnosticoCtrl.text.trim().isEmpty) {
       _showSnack('Completá motivo de consulta y diagnóstico.', isError: true);
       return;
     }
@@ -115,7 +119,8 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
         _showSnack('No se pudo guardar la historia clínica.', isError: true);
       }
     } catch (_) {
-      _showSnack('Hubo un problema de conexión al guardar la historia clínica.', isError: true);
+      _showSnack('Hubo un problema de conexión al guardar la historia clínica.',
+          isError: true);
     } finally {
       if (mounted) {
         setState(() => _guardando = false);
@@ -125,6 +130,8 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
@@ -137,172 +144,194 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
         elevation: 0,
         foregroundColor: _textMain,
       ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [_bgBase, _bgSurface, const Color(0xFF12303A)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
+      body: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => FocusScope.of(context).unfocus(),
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [_bgBase, _bgSurface, const Color(0xFF12303A)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
           ),
-        ),
-        child: Stack(
-          children: [
-            Positioned(
-              top: -100,
-              left: -50,
-              child: _ambientGlow(_secondary.withOpacity(0.16), 220),
-            ),
-            Positioned(
-              bottom: -120,
-              right: -60,
-              child: _ambientGlow(_accent.withOpacity(0.10), 250),
-            ),
-            SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 120),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _heroCard().animate().fadeIn(duration: 320.ms).slideY(begin: 0.08),
-                    const SizedBox(height: 18),
-                    _glassCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _sectionHeader(
-                            icon: PhosphorIconsRegular.clipboardText,
-                            eyebrow: 'Consulta',
-                            title: 'Motivo y diagnóstico',
-                            subtitle: 'Dejá asentado qué motivó la consulta y tu impresión clínica final.',
-                          ),
-                          const SizedBox(height: 16),
-                          _inputField(
-                            _motivoCtrl,
-                            'Motivo de consulta',
-                            'Ej: fiebre de 48 hs, odinofagia y decaimiento general',
-                            maxLines: 3,
-                          ),
-                          const SizedBox(height: 12),
-                          _inputField(
-                            _diagnosticoCtrl,
-                            'Diagnóstico',
-                            'Ej: faringoamigdalitis aguda',
-                            maxLines: 3,
-                          ),
-                        ],
-                      ),
-                    ).animate().fadeIn(duration: 400.ms).slideY(begin: 0.1),
-                    const SizedBox(height: 16),
-                    _glassCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _sectionHeader(
-                            icon: PhosphorIconsRegular.heartbeat,
-                            eyebrow: 'Control',
-                            title: 'Signos vitales',
-                            subtitle: 'Cargá sólo lo relevante. Si alguno no aplica, podés dejarlo vacío.',
-                          ),
-                          const SizedBox(height: 16),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _smallInputField(_taCtrl, 'TA', '120/80'),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: _smallInputField(_satCtrl, 'Sat O2', '98%'),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _smallInputField(_tempCtrl, 'Temperatura', '37.2'),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: _smallInputField(_fcCtrl, 'FC', '80 lpm'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ).animate().fadeIn(duration: 470.ms).slideY(begin: 0.12),
-                    const SizedBox(height: 16),
-                    _glassCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _sectionHeader(
-                            icon: PhosphorIconsRegular.stethoscope,
-                            eyebrow: 'Examen físico',
-                            title: 'Resumen por sistemas',
-                            subtitle: 'Ordenado para que se lea rápido y quede clínicamente claro.',
-                          ),
-                          const SizedBox(height: 16),
-                          _inputField(
-                            _respiratorioCtrl,
-                            'Aparato respiratorio',
-                            'Ej: MVB+ bilateral, sin ruidos agregados',
-                            maxLines: 2,
-                          ),
-                          const SizedBox(height: 10),
-                          _inputField(
-                            _cardioCtrl,
-                            'Cardiovascular',
-                            'Ej: R1 y R2 normofonéticos, sin soplos',
-                            maxLines: 2,
-                          ),
-                          const SizedBox(height: 10),
-                          _inputField(
-                            _abdomenCtrl,
-                            'Abdomen',
-                            'Ej: blando, depresible, indoloro, sin defensa',
-                            maxLines: 2,
-                          ),
-                          const SizedBox(height: 10),
-                          _inputField(
-                            _sncCtrl,
-                            'Sistema nervioso',
-                            'Ej: lúcido, orientado, sin foco neurológico',
-                            maxLines: 2,
-                          ),
-                        ],
-                      ),
-                    ).animate().fadeIn(duration: 540.ms).slideY(begin: 0.14),
-                    const SizedBox(height: 16),
-                    _glassCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _sectionHeader(
-                            icon: PhosphorIconsRegular.notePencil,
-                            eyebrow: 'Cierre',
-                            title: 'Observaciones',
-                            subtitle: 'Indicaciones, evolución, conducta o cualquier dato adicional.',
-                          ),
-                          const SizedBox(height: 16),
-                          _inputField(
-                            _observacionCtrl,
-                            'Observaciones clínicas',
-                            'Ej: se indican signos de alarma y control médico si persiste la fiebre',
-                            maxLines: 5,
-                          ),
-                        ],
-                      ),
-                    ).animate().fadeIn(duration: 610.ms).slideY(begin: 0.16),
-                  ],
+          child: Stack(
+            children: [
+              Positioned(
+                top: -100,
+                left: -50,
+                child: _ambientGlow(_secondary.withValues(alpha: 0.16), 220),
+              ),
+              Positioned(
+                bottom: -120,
+                right: -60,
+                child: _ambientGlow(_accent.withValues(alpha: 0.10), 250),
+              ),
+              SafeArea(
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 120),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _heroCard()
+                          .animate()
+                          .fadeIn(duration: 320.ms)
+                          .slideY(begin: 0.08),
+                      const SizedBox(height: 18),
+                      _glassCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _sectionHeader(
+                              icon: PhosphorIconsRegular.clipboardText,
+                              eyebrow: 'Consulta',
+                              title: 'Motivo y diagnóstico',
+                              subtitle:
+                                  'Dejá asentado qué motivó la consulta y tu impresión clínica final.',
+                            ),
+                            const SizedBox(height: 16),
+                            _inputField(
+                              _motivoCtrl,
+                              'Motivo de consulta',
+                              'Ej: fiebre de 48 hs, odinofagia y decaimiento general',
+                              maxLines: 3,
+                            ),
+                            const SizedBox(height: 12),
+                            _inputField(
+                              _diagnosticoCtrl,
+                              'Diagnóstico',
+                              'Ej: faringoamigdalitis aguda',
+                              maxLines: 3,
+                            ),
+                          ],
+                        ),
+                      ).animate().fadeIn(duration: 400.ms).slideY(begin: 0.1),
+                      const SizedBox(height: 16),
+                      _glassCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _sectionHeader(
+                              icon: PhosphorIconsRegular.heartbeat,
+                              eyebrow: 'Control',
+                              title: 'Signos vitales',
+                              subtitle:
+                                  'Cargá sólo lo relevante. Si alguno no aplica, podés dejarlo vacío.',
+                            ),
+                            const SizedBox(height: 16),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child:
+                                      _smallInputField(_taCtrl, 'TA', '120/80'),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: _smallInputField(
+                                      _satCtrl, 'Sat O2', '98%'),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _smallInputField(
+                                      _tempCtrl, 'Temperatura', '37.2'),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child:
+                                      _smallInputField(_fcCtrl, 'FC', '80 lpm'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ).animate().fadeIn(duration: 470.ms).slideY(begin: 0.12),
+                      const SizedBox(height: 16),
+                      _glassCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _sectionHeader(
+                              icon: PhosphorIconsRegular.stethoscope,
+                              eyebrow: 'Examen físico',
+                              title: 'Resumen por sistemas',
+                              subtitle:
+                                  'Ordenado para que se lea rápido y quede clínicamente claro.',
+                            ),
+                            const SizedBox(height: 16),
+                            _inputField(
+                              _respiratorioCtrl,
+                              'Aparato respiratorio',
+                              'Ej: MVB+ bilateral, sin ruidos agregados',
+                              maxLines: 2,
+                            ),
+                            const SizedBox(height: 10),
+                            _inputField(
+                              _cardioCtrl,
+                              'Cardiovascular',
+                              'Ej: R1 y R2 normofonéticos, sin soplos',
+                              maxLines: 2,
+                            ),
+                            const SizedBox(height: 10),
+                            _inputField(
+                              _abdomenCtrl,
+                              'Abdomen',
+                              'Ej: blando, depresible, indoloro, sin defensa',
+                              maxLines: 2,
+                            ),
+                            const SizedBox(height: 10),
+                            _inputField(
+                              _sncCtrl,
+                              'Sistema nervioso',
+                              'Ej: lúcido, orientado, sin foco neurológico',
+                              maxLines: 2,
+                            ),
+                          ],
+                        ),
+                      ).animate().fadeIn(duration: 540.ms).slideY(begin: 0.14),
+                      const SizedBox(height: 16),
+                      _glassCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _sectionHeader(
+                              icon: PhosphorIconsRegular.notePencil,
+                              eyebrow: 'Cierre',
+                              title: 'Observaciones',
+                              subtitle:
+                                  'Indicaciones, evolución, conducta o cualquier dato adicional.',
+                            ),
+                            const SizedBox(height: 16),
+                            _inputField(
+                              _observacionCtrl,
+                              'Observaciones clínicas',
+                              'Ej: se indican signos de alarma y control médico si persiste la fiebre',
+                              maxLines: 5,
+                            ),
+                          ],
+                        ),
+                      ).animate().fadeIn(duration: 610.ms).slideY(begin: 0.16),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(18, 10, 18, 18),
-        child: _footerAction(),
+      bottomNavigationBar: AnimatedPadding(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        padding: EdgeInsets.only(bottom: keyboardInset),
+        child: SafeArea(
+          minimum: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+          child: _footerAction(),
+        ),
       ),
     );
   }
@@ -314,18 +343,18 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(28),
         gradient: LinearGradient(
-          colors: [_secondary.withOpacity(0.88), const Color(0xFF0A232D)],
+          colors: [_secondary.withValues(alpha: 0.88), const Color(0xFF0A232D)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.24),
+            color: Colors.black.withValues(alpha: 0.24),
             blurRadius: 24,
             offset: const Offset(0, 14),
           ),
         ],
-        border: Border.all(color: Colors.white.withOpacity(0.10)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
       ),
       child: Row(
         children: [
@@ -365,7 +394,7 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
                 Text(
                   'Organizado para cargar rápido durante la visita y que después se lea bien.',
                   style: GoogleFonts.manrope(
-                    color: _textMuted.withOpacity(0.92),
+                    color: _textMuted.withValues(alpha: 0.92),
                     fontSize: 13.2,
                     height: 1.35,
                   ),
@@ -386,9 +415,9 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.07),
+            color: Colors.white.withValues(alpha: 0.07),
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white.withOpacity(0.10)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -412,8 +441,8 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
                     gradient: LinearGradient(
                       colors: _guardando
                           ? [
-                              Colors.white.withOpacity(0.10),
-                              Colors.white.withOpacity(0.05),
+                              Colors.white.withValues(alpha: 0.10),
+                              Colors.white.withValues(alpha: 0.05),
                             ]
                           : [_secondary, const Color(0xFF08303B)],
                       begin: Alignment.topLeft,
@@ -423,7 +452,7 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
                         ? null
                         : [
                             BoxShadow(
-                              color: _secondary.withOpacity(0.24),
+                              color: _secondary.withValues(alpha: 0.24),
                               blurRadius: 18,
                               offset: const Offset(0, 10),
                             ),
@@ -481,8 +510,8 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
           width: 44,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            color: _primary.withOpacity(0.14),
-            border: Border.all(color: _primary.withOpacity(0.24)),
+            color: _primary.withValues(alpha: 0.14),
+            border: Border.all(color: _primary.withValues(alpha: 0.24)),
           ),
           child: Icon(icon, color: _primary, size: 22),
         ),
@@ -538,19 +567,29 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
     return TextField(
       controller: controller,
       maxLines: maxLines,
+      textInputAction:
+          maxLines > 1 ? TextInputAction.newline : TextInputAction.done,
+      onEditingComplete: () {
+        if (maxLines == 1) {
+          FocusScope.of(context).unfocus();
+        }
+      },
+      onTapOutside: (_) => FocusScope.of(context).unfocus(),
       style: GoogleFonts.manrope(color: _textMain),
       cursorColor: _accent,
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
-        hintStyle: GoogleFonts.manrope(color: _textMuted.withOpacity(0.55)),
+        hintStyle:
+            GoogleFonts.manrope(color: _textMuted.withValues(alpha: 0.55)),
         labelStyle: GoogleFonts.manrope(color: _textMuted),
         filled: true,
-        fillColor: Colors.white.withOpacity(0.05),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        fillColor: Colors.white.withValues(alpha: 0.05),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide(color: Colors.white.withOpacity(0.08)),
+          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
@@ -577,12 +616,12 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
           width: double.infinity,
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.07),
+            color: Colors.white.withValues(alpha: 0.07),
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: Colors.white.withOpacity(0.10)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.14),
+                color: Colors.black.withValues(alpha: 0.14),
                 blurRadius: 20,
                 offset: const Offset(0, 10),
               ),

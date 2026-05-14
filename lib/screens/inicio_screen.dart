@@ -38,6 +38,10 @@ class _InicioScreenState extends State<InicioScreen>
   bool disponible = false;
   bool mostrarRecordatorio = false;
   bool _conectando = false;
+  bool _notifGranted = true;
+  bool _notifChecked = false;
+  bool _locationGranted = true;
+  bool _locationChecked = false;
   bool _restaurandoConsulta = false;
   late GoogleMapController _mapController;
   int totalConsultas = 0;
@@ -77,6 +81,12 @@ class _InicioScreenState extends State<InicioScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _restaurarConsultaActivaSiExiste();
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkNotificationPermission();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkLocationPermission();
+    });
   }
 
   @override
@@ -92,6 +102,7 @@ class _InicioScreenState extends State<InicioScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _restaurarConsultaActivaSiExiste();
+      _checkLocationPermission();
     }
   }
 
@@ -535,6 +546,51 @@ class _InicioScreenState extends State<InicioScreen>
   }
 
   // --------------------------------------------------------
+  // 🔔 NOTIFICACIONES
+  // --------------------------------------------------------
+  bool _isNotifAccepted(ph.PermissionStatus s) =>
+      s.isGranted || s.isLimited || s.isProvisional;
+
+  Future<void> _checkNotificationPermission() async {
+    var status = await ph.Permission.notification.status;
+    if (!_isNotifAccepted(status) && !status.isPermanentlyDenied) {
+      status = await ph.Permission.notification.request();
+    }
+    if (!mounted) return;
+    setState(() {
+      _notifGranted = _isNotifAccepted(status);
+      _notifChecked = true;
+    });
+  }
+
+  // --------------------------------------------------------
+  // 📍 UBICACIÓN
+  // --------------------------------------------------------
+  bool _isLocationAccepted(LocationPermission p) =>
+      p == LocationPermission.always || p == LocationPermission.whileInUse;
+
+  Future<void> _checkLocationPermission() async {
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      if (!mounted) return;
+      setState(() {
+        _locationGranted = false;
+        _locationChecked = true;
+      });
+      return;
+    }
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (!mounted) return;
+    setState(() {
+      _locationGranted = _isLocationAccepted(permission);
+      _locationChecked = true;
+    });
+  }
+
+  // --------------------------------------------------------
   // MAPA
   // --------------------------------------------------------
   void _onMapCreated(GoogleMapController controller) {
@@ -621,7 +677,19 @@ class _InicioScreenState extends State<InicioScreen>
             top: 100,
             left: 20,
             right: 20,
-            child: _buildCardDisponibilidad(),
+            child: Column(
+              children: [
+                _buildCardDisponibilidad(),
+                if (_notifChecked && !_notifGranted) ...[
+                  const SizedBox(height: 10),
+                  _buildNotifBanner(),
+                ],
+                if (_locationChecked && !_locationGranted) ...[
+                  const SizedBox(height: 10),
+                  _buildLocationBanner(),
+                ],
+              ],
+            ),
           ),
           Positioned(
             bottom: statsBottomSpacing,
@@ -685,6 +753,214 @@ class _InicioScreenState extends State<InicioScreen>
                     activeColor: const Color(0xFF14B8A6),
                     onChanged: _handleToggleDisponible,
                   ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNotifBanner() {
+    return Card(
+      color: const Color(0xFFFFFBEB).withOpacity(0.97),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      elevation: 4,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: const Color(0xFFFBBF24).withOpacity(0.2),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.notifications_off_rounded,
+                color: Color(0xFFD97706),
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Activá las notificaciones',
+                    style: GoogleFonts.manrope(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                      color: Colors.black87,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Para recibir consultas de pacientes y usar DocYa Pro correctamente necesitás tener las notificaciones activas.',
+                    style: GoogleFonts.manrope(
+                      fontSize: 11.5,
+                      color: Colors.black54,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                GestureDetector(
+                  onTap: () async {
+                    await _checkNotificationPermission();
+                    if (!mounted) return;
+                    if (_notifGranted) {
+                      DocYaSnackbar.show(
+                        context,
+                        title: 'Notificaciones activas',
+                        message: 'Ya podés recibir consultas de pacientes.',
+                        type: SnackType.success,
+                      );
+                    }
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF14B8A6),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      'Activar',
+                      style: GoogleFonts.manrope(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 5),
+                GestureDetector(
+                  onTap: () => ph.openAppSettings(),
+                  child: Text(
+                    'Ajustes',
+                    style: GoogleFonts.manrope(
+                      color: const Color(0xFF14B8A6),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLocationBanner() {
+    return Card(
+      color: const Color(0xFFFFF1F2).withOpacity(0.97),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      elevation: 4,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: const Color(0xFFEF4444).withOpacity(0.14),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.location_off_rounded,
+                color: Color(0xFFDC2626),
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Ubicación desactivada',
+                    style: GoogleFonts.manrope(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                      color: Colors.black87,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Sin GPS no podés ponerte disponible ni recibir consultas de pacientes.',
+                    style: GoogleFonts.manrope(
+                      fontSize: 11.5,
+                      color: Colors.black54,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                GestureDetector(
+                  onTap: () async {
+                    await _checkLocationPermission();
+                    if (!mounted) return;
+                    if (_locationGranted) {
+                      DocYaSnackbar.show(
+                        context,
+                        title: 'Ubicación activa',
+                        message: 'Ya podés recibir consultas.',
+                        type: SnackType.success,
+                      );
+                    }
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFDC2626),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      'Activar',
+                      style: GoogleFonts.manrope(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 5),
+                GestureDetector(
+                  onTap: () => ph.openAppSettings(),
+                  child: Text(
+                    'Ajustes',
+                    style: GoogleFonts.manrope(
+                      color: const Color(0xFFDC2626),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
