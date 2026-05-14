@@ -68,11 +68,21 @@ class _HistorialScreenState extends State<HistorialScreen> {
       case 'en_domicilio':
         return const Color(0xFF3B82F6);
       case 'aceptada':
+      case 'asignada':
         return ProPalette.secondary;
+      case 'en_videollamada':
+        return const Color(0xFF818CF8);
+      case 'cancelada_paciente':
+      case 'cancelada_sin_medico':
+      case 'expirada':
+        return const Color(0xFF6B7280);
       default:
         return Colors.grey.shade500;
     }
   }
+
+  bool _esTeleconsulta(Map<String, dynamic> c) =>
+      (c['canal_atencion'] ?? '').toString() == 'teleconsulta';
 
   @override
   Widget build(BuildContext context) {
@@ -167,9 +177,10 @@ class _HistorialScreenState extends State<HistorialScreen> {
     final finalizadas = _consultas
         .where((item) => (item['estado'] ?? '').toString() == 'finalizada')
         .length;
-    final rechazadas = _consultas
-        .where((item) => (item['estado'] ?? '').toString() == 'rechazada')
+    final tele = _consultas
+        .where((item) => (item['canal_atencion'] ?? '').toString() == 'teleconsulta')
         .length;
+    final domicilio = _consultas.length - tele;
 
     return Row(
       children: [
@@ -184,19 +195,28 @@ class _HistorialScreenState extends State<HistorialScreen> {
         const SizedBox(width: 12),
         Expanded(
           child: _summaryCard(
-            label: 'Finalizadas',
-            value: '$finalizadas',
-            icon: PhosphorIconsRegular.checkCircle,
+            label: 'Domicilio',
+            value: '$domicilio',
+            icon: PhosphorIconsRegular.house,
             accent: const Color(0xFF22C55E),
           ),
         ),
         const SizedBox(width: 12),
         Expanded(
           child: _summaryCard(
-            label: 'Rechazadas',
-            value: '$rechazadas',
-            icon: PhosphorIconsRegular.xCircle,
-            accent: const Color(0xFFEF4444),
+            label: 'Teleconsultas',
+            value: '$tele',
+            icon: PhosphorIconsRegular.videoCamera,
+            accent: const Color(0xFF818CF8),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _summaryCard(
+            label: 'Finalizadas',
+            value: '$finalizadas',
+            icon: PhosphorIconsRegular.checkCircle,
+            accent: ProPalette.secondary,
           ),
         ),
       ],
@@ -244,11 +264,14 @@ class _HistorialScreenState extends State<HistorialScreen> {
   }
 
   Widget _consultaCard(Map<String, dynamic> c, String estado, Color color) {
-    final motivo =
-        (c['motivo'] ?? 'Sin motivo especificado').toString();
+    final motivo = (c['motivo'] ?? 'Sin motivo especificado').toString();
     final paciente = (c['paciente_nombre'] ?? 'Sin paciente').toString();
-    final direccion = (c['direccion'] ?? 'Sin dirección').toString();
     final fecha = (c['creado_en'] ?? '').toString();
+    final esTele = _esTeleconsulta(c);
+    final direccion = esTele
+        ? 'Videollamada DocYa'
+        : (c['direccion'] ?? 'Sin dirección').toString();
+    final precio = c['precio_final'];
 
     return GestureDetector(
       onTap: () {
@@ -276,7 +299,9 @@ class _HistorialScreenState extends State<HistorialScreen> {
                     border: Border.all(color: color.withOpacity(0.28)),
                   ),
                   child: Icon(
-                    PhosphorIconsRegular.stethoscope,
+                    esTele
+                        ? PhosphorIconsRegular.videoCamera
+                        : PhosphorIconsRegular.stethoscope,
                     color: color,
                     size: 20,
                   ),
@@ -286,7 +311,38 @@ class _HistorialScreenState extends State<HistorialScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ProEyebrow(text: 'Consulta #${c['id']}'),
+                      Row(
+                        children: [
+                          ProEyebrow(
+                            text: esTele
+                                ? 'Teleconsulta #${c['id']}'
+                                : 'Consulta #${c['id']}',
+                          ),
+                          if (esTele) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF818CF8).withOpacity(0.18),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: const Color(0xFF818CF8).withOpacity(0.35),
+                                ),
+                              ),
+                              child: Text(
+                                'VIDEO',
+                                style: GoogleFonts.manrope(
+                                  color: const Color(0xFF818CF8),
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                       const SizedBox(height: 5),
                       Text(
                         motivo,
@@ -310,16 +366,25 @@ class _HistorialScreenState extends State<HistorialScreen> {
             // ── Divider ─────────────────────────────────────────────
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 14),
-              child: Divider(
-                height: 1,
-                color: Colors.white.withOpacity(0.07),
-              ),
+              child: Divider(height: 1, color: Colors.white.withOpacity(0.07)),
             ),
 
             // ── Info rows ───────────────────────────────────────────
             _detailRow(PhosphorIconsRegular.user, paciente),
             const SizedBox(height: 10),
-            _detailRow(PhosphorIconsRegular.mapPin, direccion),
+            _detailRow(
+              esTele
+                  ? PhosphorIconsRegular.videoCamera
+                  : PhosphorIconsRegular.mapPin,
+              direccion,
+            ),
+            if (precio != null) ...[
+              const SizedBox(height: 10),
+              _detailRow(
+                PhosphorIconsRegular.currencyDollar,
+                '\$${precio.toString()}',
+              ),
+            ],
 
             // ── Footer ──────────────────────────────────────────────
             const SizedBox(height: 14),
