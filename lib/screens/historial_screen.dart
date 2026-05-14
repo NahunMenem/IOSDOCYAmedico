@@ -186,15 +186,6 @@ class _HistorialScreenState extends State<HistorialScreen> {
       children: [
         Expanded(
           child: _summaryCard(
-            label: 'Total',
-            value: '${_consultas.length}',
-            icon: PhosphorIconsRegular.files,
-            accent: ProPalette.primary,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _summaryCard(
             label: 'Domicilio',
             value: '$domicilio',
             icon: PhosphorIconsRegular.house,
@@ -311,37 +302,10 @@ class _HistorialScreenState extends State<HistorialScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          ProEyebrow(
-                            text: esTele
-                                ? 'Teleconsulta #${c['id']}'
-                                : 'Consulta #${c['id']}',
-                          ),
-                          if (esTele) ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 7, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF818CF8).withOpacity(0.18),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: const Color(0xFF818CF8).withOpacity(0.35),
-                                ),
-                              ),
-                              child: Text(
-                                'VIDEO',
-                                style: GoogleFonts.manrope(
-                                  color: const Color(0xFF818CF8),
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
+                      ProEyebrow(
+                        text: esTele
+                            ? 'Teleconsulta #${c['id']}'
+                            : 'Consulta #${c['id']}',
                       ),
                       const SizedBox(height: 5),
                       Text(
