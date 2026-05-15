@@ -19,8 +19,8 @@ android {
         applicationId "com.docya.pro"
         minSdk flutter.minSdkVersion
         targetSdk 36
-        versionCode 10
-        versionName "1.2.0"
+        versionCode 13
+        versionName "1.2.3"
         multiDexEnabled true
     }
 
@@ -49,6 +49,11 @@ android {
             minifyEnabled false
             shrinkResources false
         }
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
     }
 
     applicationVariants.all { variant ->

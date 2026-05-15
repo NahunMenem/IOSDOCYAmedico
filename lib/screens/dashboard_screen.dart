@@ -9,6 +9,34 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../globals.dart';
 import 'regularizar_saldo_screen.dart';
 
+class _TarifaDocYa {
+  final String tipo;
+  final double monto;
+  final String descripcion;
+  final bool activa;
+
+  const _TarifaDocYa({
+    required this.tipo,
+    required this.monto,
+    required this.descripcion,
+    required this.activa,
+  });
+
+  factory _TarifaDocYa.fromJson(Map<String, dynamic> json) {
+    final rawMonto = json['monto'];
+    final parsedMonto = rawMonto is num
+        ? rawMonto.toDouble()
+        : double.tryParse('$rawMonto') ?? 0;
+
+    return _TarifaDocYa(
+      tipo: (json['tipo'] ?? '').toString(),
+      monto: parsedMonto,
+      descripcion: (json['descripcion'] ?? '').toString(),
+      activa: json['activa'] != false,
+    );
+  }
+}
+
 class DashboardScreen extends StatefulWidget {
   final String medicoId;
 
@@ -196,6 +224,53 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return _toDouble(item['monto']);
     }
     return 0;
+  }
+
+  Future<List<_TarifaDocYa>> _fetchTarifas() async {
+    final res = await http.get(Uri.parse('$API_URL/admin/tarifas'));
+    if (res.statusCode != 200) {
+      throw Exception('No se pudieron cargar las tarifas');
+    }
+
+    final data = jsonDecode(res.body);
+    if (data is! List) return [];
+
+    return data
+        .whereType<Map>()
+        .map((item) => _TarifaDocYa.fromJson(item.cast<String, dynamic>()))
+        .where((tarifa) => tarifa.activa && tarifa.monto > 0)
+        .toList();
+  }
+
+  String _tarifaLabel(String tipo) {
+    switch (tipo) {
+      case 'diurna':
+        return 'Medico a domicilio diurna';
+      case 'nocturna':
+        return 'Medico a domicilio nocturna';
+      case 'diurna_enfermero':
+        return 'Enfermeria diurna';
+      case 'nocturna_enfermero':
+        return 'Enfermeria nocturna';
+      case 'teleconsulta_diurna':
+        return 'Teleconsulta diurna';
+      case 'teleconsulta_nocturna':
+        return 'Teleconsulta nocturna';
+      default:
+        return tipo.replaceAll('_', ' ');
+    }
+  }
+
+  int _tarifaOrder(String tipo) {
+    const order = {
+      'diurna': 0,
+      'nocturna': 1,
+      'diurna_enfermero': 2,
+      'nocturna_enfermero': 3,
+      'teleconsulta_diurna': 4,
+      'teleconsulta_nocturna': 5,
+    };
+    return order[tipo] ?? 99;
   }
 
   String _money(double value) {
@@ -403,7 +478,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-              _whitePillButton('Ver detalle del pago', _openPaymentDetail),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  _whitePillButton('Ver detalle del pago', _openPaymentDetail),
+                  _whitePillButton(
+                    'Tarifas y comisiones',
+                    _openTarifasDetail,
+                    icon: PhosphorIconsRegular.currencyDollar,
+                  ),
+                ],
+              ),
             ],
           );
 
@@ -513,7 +599,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _whitePillButton(String text, VoidCallback onTap) {
+  Widget _whitePillButton(
+    String text,
+    VoidCallback onTap, {
+    IconData icon = PhosphorIconsRegular.caretRight,
+  }) {
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(999),
@@ -534,8 +624,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(
-                PhosphorIconsRegular.caretRight,
+              Icon(
+                icon,
                 color: _primaryDark,
                 size: 18,
               ),
@@ -1270,6 +1360,328 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         );
       },
+    );
+  }
+
+  void _openTarifasDetail() {
+    final tarifasFuture = _fetchTarifas();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.78,
+          minChildSize: 0.45,
+          maxChildSize: 0.92,
+          builder: (context, controller) {
+            return Container(
+              decoration: const BoxDecoration(
+                color: _cardBg,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+              ),
+              child: SingleChildScrollView(
+                controller: controller,
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 48,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: _line,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: _primary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: const Icon(
+                            PhosphorIconsRegular.currencyDollar,
+                            color: _primary,
+                            size: 23,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Tarifas y comisiones',
+                                style: GoogleFonts.manrope(
+                                  color: _ink,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Valores vigentes informados por DocYa.',
+                                style: GoogleFonts.manrope(
+                                  color: _muted,
+                                  fontSize: 13,
+                                  height: 1.35,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    FutureBuilder<List<_TarifaDocYa>>(
+                      future: tarifasFuture,
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState ==
+                            ConnectionState.waiting) {
+                          return _tarifasLoading();
+                        }
+
+                        if (snapshot.hasError) {
+                          return _tarifasError();
+                        }
+
+                        final tarifas = [...(snapshot.data ?? <_TarifaDocYa>[])]
+                          ..sort((a, b) => _tarifaOrder(a.tipo)
+                              .compareTo(_tarifaOrder(b.tipo)));
+
+                        if (tarifas.isEmpty) {
+                          return _tarifasError(
+                            text: 'No hay tarifas activas para mostrar.',
+                          );
+                        }
+
+                        return Column(
+                          children: [
+                            for (final tarifa in tarifas) ...[
+                              _tarifaCard(tarifa),
+                              const SizedBox(height: 10),
+                            ],
+                            const SizedBox(height: 4),
+                            _commissionInfoCard(),
+                          ],
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'El monto final de cada atencion se toma del back al momento de crear o finalizar la consulta.',
+                      style: GoogleFonts.manrope(
+                        color: _muted,
+                        fontSize: 12.5,
+                        height: 1.4,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _tarifasLoading() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.035),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _line),
+      ),
+      child: Row(
+        children: [
+          const SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(strokeWidth: 2, color: _primary),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            'Cargando tarifas vigentes...',
+            style: GoogleFonts.manrope(
+              color: _muted,
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tarifasError({String text = 'No se pudieron cargar las tarifas.'}) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF59E0B).withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(18),
+        border:
+            Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.25)),
+      ),
+      child: Text(
+        text,
+        style: GoogleFonts.manrope(
+          color: _ink,
+          fontSize: 13,
+          height: 1.35,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+
+  Widget _tarifaCard(_TarifaDocYa tarifa) {
+    final bruto = tarifa.monto;
+    final neto = bruto * 0.80;
+    final comision = bruto * 0.20;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.035),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  _tarifaLabel(tarifa.tipo),
+                  style: GoogleFonts.manrope(
+                    color: _ink,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              Text(
+                _money(bruto),
+                style: GoogleFonts.manrope(
+                  color: _primary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+          if (tarifa.descripcion.trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              tarifa.descripcion.trim(),
+              style: GoogleFonts.manrope(
+                color: _muted,
+                fontSize: 12,
+                height: 1.35,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _miniAmount(
+                  'Tu neto 80%',
+                  _money(neto),
+                  _primary,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _miniAmount(
+                  'DocYa 20%',
+                  _money(comision),
+                  const Color(0xFFF59E0B),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _miniAmount(String label, String value, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.manrope(
+              color: _muted,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.manrope(
+              color: color,
+              fontSize: 14,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _commissionInfoCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: const LinearGradient(
+          colors: [Color(0xFF078E86), Color(0xFF026B73)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Text(
+        'Si el paciente paga por la app, recibis el 80% neto. Si paga en efectivo, cobras el total y el 20% queda como ajuste DocYa.',
+        style: GoogleFonts.manrope(
+          color: Colors.white,
+          fontSize: 13,
+          height: 1.4,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
     );
   }
 
