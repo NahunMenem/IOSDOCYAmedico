@@ -348,8 +348,15 @@ class _InicioScreenState extends State<InicioScreen>
         if (mounted) {
           setState(() {
             totalConsultas = data["consultas"] ?? 0;
-            final gananciasBrutas = (data["ganancias"] ?? 0) as num;
-            totalGanancias = (gananciasBrutas * 0.8).round();
+            final gananciasNetas = data["ganancias_netas_estimadas"];
+            if (gananciasNetas is num) {
+              totalGanancias = gananciasNetas.round();
+            } else {
+              final gananciasBrutas = (data["ganancias"] ?? 0) as num;
+              final profesionalPorcentaje =
+                  ((data["profesional_porcentaje"] ?? 80) as num) / 100;
+              totalGanancias = (gananciasBrutas * profesionalPorcentaje).round();
+            }
           });
         }
       }

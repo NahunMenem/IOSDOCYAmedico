@@ -10,6 +10,7 @@ class RegularizarSaldoScreen extends StatelessWidget {
   final int consultasEfectivo;
   final double limiteSaldo;
   final String tipoProfesional;
+  final double comisionPorcentaje;
 
   const RegularizarSaldoScreen({
     super.key,
@@ -18,6 +19,7 @@ class RegularizarSaldoScreen extends StatelessWidget {
     required this.consultasEfectivo,
     required this.limiteSaldo,
     required this.tipoProfesional,
+    this.comisionPorcentaje = 20,
   });
 
   // Colores DocYa Pro — tema oscuro
@@ -36,6 +38,13 @@ class RegularizarSaldoScreen extends StatelessWidget {
 
   bool get _esEnfermero => tipoProfesional.toLowerCase().contains('enfer');
   String get _consultaPlural => _esEnfermero ? 'servicios' : 'consultas';
+  String get _comisionLabel {
+    final rounded = comisionPorcentaje.roundToDouble();
+    if ((comisionPorcentaje - rounded).abs() < 0.01) {
+      return rounded.toInt().toString();
+    }
+    return comisionPorcentaje.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  }
   double get _usoLimite =>
       limiteSaldo <= 0 ? 0 : (saldoPendiente / limiteSaldo).clamp(0, 1);
 
@@ -283,8 +292,8 @@ class RegularizarSaldoScreen extends StatelessWidget {
           _step(
             number: '2',
             icon: PhosphorIconsRegular.percent,
-            title: 'Ajuste DocYa (20%)',
-            subtitle: 'Guardamos el 20% como saldo pendiente de tu cuenta.',
+            title: 'Ajuste DocYa ($_comisionLabel%)',
+            subtitle: 'Guardamos el $_comisionLabel% como saldo pendiente de tu cuenta.',
             color: _danger,
           ),
           _stepArrow(),
@@ -444,7 +453,7 @@ class RegularizarSaldoScreen extends StatelessWidget {
                     _money(brutoEfectivo),
                   ),
                   _compositionRow(
-                    'Ajuste DocYa (20%)',
+                    'Ajuste DocYa ($_comisionLabel%)',
                     '-${_money(saldoPendiente)}',
                     danger: true,
                   ),
@@ -904,4 +913,3 @@ class RegularizarSaldoScreen extends StatelessWidget {
     );
   }
 }
-

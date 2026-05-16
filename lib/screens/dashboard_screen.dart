@@ -78,6 +78,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   double cobradoApp = 0;
   double porCobrar = 0;
   double comisionPendiente = 0;
+  double comisionPorcentaje = 20;
 
   @override
   void initState() {
@@ -95,10 +96,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
   int get _consultasEfectivo =>
       consultasDiurnasEfectivo + consultasNocturnasEfectivo;
 
-  double get _efectivoProfesional => cobradoEfectivo * 0.80;
+  double get _factorComision => comisionPorcentaje / 100;
+  double get _factorProfesional => 1 - _factorComision;
+  String get _comisionLabel => _formatPercent(comisionPorcentaje);
+  String get _profesionalLabel => _formatPercent(_factorProfesional * 100);
+  double get _efectivoProfesional => cobradoEfectivo * _factorProfesional;
   double get _comisionDocYaEfectivo => comisionPendiente;
-  double get _comisionEfectivoGenerada => cobradoEfectivo * 0.20;
-  double get _appBrutoEstimado => cobradoApp > 0 ? cobradoApp / 0.80 : 0;
+  double get _comisionEfectivoGenerada => cobradoEfectivo * _factorComision;
+  double get _appBrutoEstimado => _factorProfesional > 0 && cobradoApp > 0 ? cobradoApp / _factorProfesional : 0;
   double get _compensacionAplicada =>
       (_comisionEfectivoGenerada - _comisionDocYaEfectivo)
           .clamp(0, _comisionEfectivoGenerada)
@@ -138,6 +143,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
             (data['tipo'] ?? 'medico').toString().toLowerCase().trim();
 
         tipo = tipoApi == 'enfermero' ? 'enfermero' : 'medico';
+        comisionPorcentaje = _toDouble(data['comision_porcentaje']);
+        if (comisionPorcentaje <= 0 || comisionPorcentaje > 100) {
+          comisionPorcentaje = 20;
+        }
         periodo = (data['periodo'] ?? '').toString();
         consultasTotales = _toInt(data['consultas']);
         consultasDiurnasEfectivo = _toInt(data['consultas_diurnas_efectivo']);
@@ -284,6 +293,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (remaining > 1 && remaining % 3 == 1) buffer.write('.');
     }
     return '$sign\$${buffer.toString()}';
+  }
+
+  String _formatPercent(double value) {
+    final rounded = value.roundToDouble();
+    if ((value - rounded).abs() < 0.01) return rounded.toInt().toString();
+    return value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
   }
 
   @override
@@ -1156,7 +1171,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'DocYa cobra el 20% de cada $_consultaSingular. Cuando el paciente paga en efectivo, ese 20% queda como saldo pendiente.',
+                      'DocYa cobra el $_comisionLabel% de cada $_consultaSingular. Cuando el paciente paga en efectivo, ese $_comisionLabel% queda como saldo pendiente.',
                       style: GoogleFonts.manrope(
                         color: _ink,
                         fontSize: 13,
@@ -1267,7 +1282,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       _detailRow(
                           'Recibiste del paciente', _money(cobradoEfectivo)),
                       _detailRow(
-                        'Comision DocYa 20%',
+                        'Comision DocYa $_comisionLabel%',
                         '-${_money(_comisionEfectivoGenerada)}',
                         valueColor: const Color(0xFFF59E0B),
                       ),
@@ -1282,7 +1297,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     color: const Color(0xFF2E86E6),
                     rows: [
                       _detailRow('Paciente pago', _money(_appBrutoEstimado)),
-                      _detailRow('Tu neto 80%', _money(cobradoApp)),
+                      _detailRow('Tu neto $_profesionalLabel%', _money(cobradoApp)),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -1551,8 +1566,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _tarifaCard(_TarifaDocYa tarifa) {
     final bruto = tarifa.monto;
-    final neto = bruto * 0.80;
-    final comision = bruto * 0.20;
+    final neto = bruto * _factorProfesional;
+    final comision = bruto * _factorComision;
 
     return Container(
       width: double.infinity,
@@ -1605,7 +1620,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             children: [
               Expanded(
                 child: _miniAmount(
-                  'Tu neto 80%',
+                  'Tu neto $_profesionalLabel%',
                   _money(neto),
                   _primary,
                 ),
@@ -1613,7 +1628,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: _miniAmount(
-                  'DocYa 20%',
+                  'DocYa $_comisionLabel%',
                   _money(comision),
                   const Color(0xFFF59E0B),
                 ),
@@ -1674,7 +1689,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       ),
       child: Text(
-        'Si el paciente paga por la app, recibis el 80% neto. Si paga en efectivo, cobras el total y el 20% queda como ajuste DocYa.',
+        'Si el paciente paga por la app, recibis el $_profesionalLabel% neto. Si paga en efectivo, cobras el total y el $_comisionLabel% queda como ajuste DocYa.',
         style: GoogleFonts.manrope(
           color: Colors.white,
           fontSize: 13,
@@ -1790,6 +1805,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           consultasEfectivo: _consultasEfectivo,
           limiteSaldo: _limiteSaldoPendiente,
           tipoProfesional: tipo,
+          comisionPorcentaje: comisionPorcentaje,
         ),
       ),
     );
