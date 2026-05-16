@@ -34,7 +34,7 @@ class _HomeMenuState extends State<HomeMenu> {
   final PageController _comoFuncionaController = PageController();
 
   static const List<String> _imagenesComoFuncionaPro = [
-    'imagenes-modal/0-pro.png.png',
+    'imagenes-modal/0-pro.png',
     'imagenes-modal/1-pro.png',
     'imagenes-modal/2-pro.png',
     'imagenes-modal/3-pro.png',
