@@ -87,6 +87,9 @@ class _InicioScreenState extends State<InicioScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkLocationPermission();
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _actualizarUbicacionSilenciosa();
+    });
   }
 
   @override
@@ -103,6 +106,7 @@ class _InicioScreenState extends State<InicioScreen>
     if (state == AppLifecycleState.resumed) {
       _restaurarConsultaActivaSiExiste();
       _checkLocationPermission();
+      _actualizarUbicacionSilenciosa();
     }
   }
 
@@ -192,6 +196,30 @@ class _InicioScreenState extends State<InicioScreen>
       debugPrint("Error restaurando consulta activa desde home: $e");
     } finally {
       _restaurandoConsulta = false;
+    }
+  }
+
+  Future<void> _actualizarUbicacionSilenciosa() async {
+    try {
+      final permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) return;
+
+      final pos = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+      ).timeout(const Duration(seconds: 8));
+
+      if (pos.latitude == 0 || pos.longitude == 0) return;
+
+      await http.post(
+        Uri.parse("$API_URL/medico/${widget.userId}/ubicacion"),
+        headers: {"Content-Type": "application/json"},
+        body: jsonEncode({"lat": pos.latitude, "lng": pos.longitude}),
+      ).timeout(const Duration(seconds: 6));
+
+      debugPrint("📍 Ubicación silenciosa actualizada al abrir app");
+    } catch (_) {
+      // Silencioso — no afecta la experiencia del usuario
     }
   }
 

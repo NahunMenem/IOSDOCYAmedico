@@ -89,20 +89,27 @@ Future<bool> onIosBackground(ServiceInstance service) async {
 
 // ==================================================
 // 🚀 BACKGROUND ENTRY POINT
+// iOS: no hace nada — el OS mata el proceso en ~30s de todas formas.
+//      La conectividad de iOS se maneja vía silent push (onIosBackground).
+// Android: WebSocket + ping + ubicación corren en foreground service persistente.
 // ==================================================
 @pragma('vm:entry-point')
 void onStart(ServiceInstance service) async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // iOS no necesita nada aquí — el proceso muere en ~30s igual.
+  // El profesional recibe el push, abre la app y acepta la consulta.
+  if (Platform.isIOS) {
+    service.on("stopService").listen((_) => service.stopSelf());
+    return;
+  }
+
+  // ── ANDROID ONLY ──────────────────────────────────────────
   String? medicoId;
   WebSocketChannel? channel;
-
   bool wsConectado = false;
   bool wsConectando = false;
   String? wsMedicoActual;
-  bool iosLocationStarted = false;
-  DateTime? lastIosLocationSent;
-  StreamSubscription<Position>? iosLocationSub;
 
   Future<bool> sigueDisponible() async {
     final prefs = await SharedPreferences.getInstance();
@@ -111,12 +118,9 @@ void onStart(ServiceInstance service) async {
 
   Future<void> enviarPing(String id, String origen) async {
     if (!await sigueDisponible()) return;
-
     try {
       await http.post(
-        Uri.parse(
-          "https://docya-railway-production.up.railway.app/medico/$id/ping",
-        ),
+        Uri.parse("https://docya-railway-production.up.railway.app/medico/$id/ping"),
       );
       print("[$origen] Ping enviado");
     } catch (e) {
@@ -124,60 +128,17 @@ void onStart(ServiceInstance service) async {
     }
   }
 
-  Future<void> enviarUbicacionCoords(
-    String id,
-    double lat,
-    double lng,
-    String origen,
-  ) async {
+  Future<void> enviarUbicacionCoords(String id, double lat, double lng, String origen) async {
     if (!await sigueDisponible()) return;
-
     try {
       await http.post(
-        Uri.parse(
-          "https://docya-railway-production.up.railway.app/medico/$id/ubicacion",
-        ),
+        Uri.parse("https://docya-railway-production.up.railway.app/medico/$id/ubicacion"),
         headers: {"Content-Type": "application/json"},
         body: jsonEncode({"lat": lat, "lng": lng}),
       );
       print("[$origen] Ubicacion enviada");
     } catch (e) {
       print("[$origen] Error ubicacion: $e");
-    }
-  }
-
-  Future<void> iniciarUbicacionIosSiHaceFalta(String id) async {
-    if (!Platform.isIOS || iosLocationStarted) return;
-    if (!await sigueDisponible()) return;
-
-    iosLocationStarted = true;
-
-    try {
-      iosLocationSub = Geolocator.getPositionStream(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 25,
-        ),
-      ).listen((position) async {
-        if (!await sigueDisponible()) return;
-
-        final lat = position.latitude;
-        final lng = position.longitude;
-        if (lat == 0 || lng == 0) return;
-
-        final now = DateTime.now();
-        if (lastIosLocationSent != null &&
-            now.difference(lastIosLocationSent!).inSeconds < 20) {
-          return;
-        }
-
-        lastIosLocationSent = now;
-        await enviarUbicacionCoords(id, lat, lng, "iOS location");
-      });
-      print("[iOS] Background location iniciado");
-    } catch (e) {
-      iosLocationStarted = false;
-      print("[iOS] No se pudo iniciar background location: $e");
     }
   }
 
@@ -200,7 +161,6 @@ void onStart(ServiceInstance service) async {
         wsConectando = false;
         wsMedicoActual = id;
         enviarPing(id, "WS conectado");
-        iniciarUbicacionIosSiHaceFalta(id);
       },
       onDisconnected: () {
         wsConectado = false;
@@ -212,12 +172,9 @@ void onStart(ServiceInstance service) async {
   final prefs = await SharedPreferences.getInstance();
   final medicoIdPersistido = prefs.getString("medico_id");
   final disponiblePersistido = prefs.getBool("disponible") ?? false;
-  if (disponiblePersistido &&
-      medicoIdPersistido != null &&
-      medicoIdPersistido.isNotEmpty) {
+  if (disponiblePersistido && medicoIdPersistido != null && medicoIdPersistido.isNotEmpty) {
     medicoId = medicoIdPersistido;
     conectarSiHaceFalta(medicoIdPersistido);
-    iniciarUbicacionIosSiHaceFalta(medicoIdPersistido);
   }
 
   //---------------------------------------------------------
@@ -226,68 +183,26 @@ void onStart(ServiceInstance service) async {
   service.on("setUserId").listen((data) {
     medicoId = data?["userId"];
     print("👤 [BG] Médico asignado → $medicoId");
-
-    if (medicoId != null) {
-      conectarSiHaceFalta(medicoId);
-      iniciarUbicacionIosSiHaceFalta(medicoId!);
-    }
+    if (medicoId != null) conectarSiHaceFalta(medicoId);
   });
 
   //---------------------------------------------------------
-  // ❤️ PING REAL AL BACKEND (CADA 30s)
+  // ❤️ PING AL BACKEND (CADA 30s) — Android only
   //---------------------------------------------------------
   Timer.periodic(const Duration(seconds: 30), (timer) async {
     if (medicoId == null) return;
     await enviarPing(medicoId!, "BG timer");
-
-    final prefs = await SharedPreferences.getInstance();
-    final disponible = prefs.getBool("disponible") ?? false;
-
-    if (!disponible) return;
-
-    try {
-      await http.post(
-        Uri.parse(
-          "https://docya-railway-production.up.railway.app/medico/$medicoId/ping",
-        ),
-      );
-      print("❤️ [BG] Ping enviado");
-    } catch (e) {
-      print("⚠️ [BG] Error enviando ping: $e");
-    }
   });
 
   //---------------------------------------------------------
-  // 📍 UBICACIÓN CADA 20 SEGUNDOS
+  // 📍 UBICACIÓN CADA 30 SEGUNDOS — Android only
   //---------------------------------------------------------
-  Timer.periodic(const Duration(seconds: 20), (timer) async {
+  Timer.periodic(const Duration(seconds: 30), (timer) async {
     if (medicoId == null) return;
-
-    final prefs = await SharedPreferences.getInstance();
-    final disponible = prefs.getBool("disponible") ?? false;
-
-    if (!disponible || !wsConectado) return;
-
+    if (!await sigueDisponible() || !wsConectado) return;
     try {
-      final pos = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
-      );
-      await enviarUbicacionCoords(
-        medicoId!,
-        pos.latitude,
-        pos.longitude,
-        "BG timer",
-      );
-
-      await http.post(
-        Uri.parse(
-          "https://docya-railway-production.up.railway.app/medico/$medicoId/ubicacion",
-        ),
-        headers: {"Content-Type": "application/json"},
-        body: jsonEncode({"lat": pos.latitude, "lng": pos.longitude}),
-      );
-
-      print("📡 [BG] Ubicación enviada");
+      final pos = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
+      await enviarUbicacionCoords(medicoId!, pos.latitude, pos.longitude, "BG timer");
     } catch (e) {
       print("❌ [BG] Error ubicación: $e");
     }
@@ -298,12 +213,6 @@ void onStart(ServiceInstance service) async {
   //---------------------------------------------------------
   service.on("stopService").listen((event) {
     print("🛑 [BG] Servicio detenido manualmente");
-    wsConectado = false;
-    iosLocationStarted = false;
-    if (Platform.isIOS) {
-      iosLocationSub?.cancel();
-      iosLocationSub = null;
-    }
     channel?.sink.close();
     service.stopSelf();
   });
