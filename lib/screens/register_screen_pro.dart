@@ -45,6 +45,7 @@ class _RegisterScreenProState extends State<RegisterScreenPro> {
   final _phone = TextEditingController();
   final _numeroDocumento = TextEditingController();
   final _direccion = TextEditingController();
+  final _direccionFocus = FocusNode();
 
   bool _aceptaCondiciones = false;
   bool _loading = false;
@@ -61,6 +62,21 @@ class _RegisterScreenProState extends State<RegisterScreenPro> {
   String? _selfieDni;
 
   bool get _isGoogleMode => widget.googleAuthData != null;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _email.dispose();
+    _password.dispose();
+    _confirm.dispose();
+    _matricula.dispose();
+    _especialidad.dispose();
+    _phone.dispose();
+    _numeroDocumento.dispose();
+    _direccion.dispose();
+    _direccionFocus.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -497,13 +513,18 @@ class _RegisterScreenProState extends State<RegisterScreenPro> {
                           child: GooglePlaceAutoCompleteTextField(
                             textEditingController: _direccion,
                             googleAPIKey: kProGoogleApiKey,
+                            focusNode: _direccionFocus,
                             debounceTime: 500,
                             isLatLngRequired: false,
+                            textStyle: GoogleFonts.manrope(
+                              color: Colors.white,
+                            ),
                             itemClick: (prediction) {
                               _direccion.text = prediction.description ?? '';
                               _direccion.selection = TextSelection.fromPosition(
                                 TextPosition(offset: _direccion.text.length),
                               );
+                              _direccionFocus.requestFocus();
                             },
                             getPlaceDetailWithLatLng: (_) {},
                             itemBuilder: (context, index, prediction) {
