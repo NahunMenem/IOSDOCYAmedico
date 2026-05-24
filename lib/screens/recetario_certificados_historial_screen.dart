@@ -18,8 +18,20 @@ class RecetarioCertificadosHistorialScreen extends StatefulWidget {
 
 class _RecetarioCertificadosHistorialScreenState
     extends State<RecetarioCertificadosHistorialScreen> {
+  static const int _pageSize = 4;
   bool _loading = true;
+  int _page = 0;
   List<RecetarioCertificadoResumen> _certificados = [];
+
+  int get _totalPages =>
+      _certificados.isEmpty ? 1 : ((_certificados.length - 1) ~/ _pageSize) + 1;
+
+  List<RecetarioCertificadoResumen> get _visibleCertificados {
+    final start = _page * _pageSize;
+    final end = (start + _pageSize).clamp(0, _certificados.length);
+    if (start >= _certificados.length) return const [];
+    return _certificados.sublist(start, end);
+  }
 
   @override
   void initState() {
@@ -34,6 +46,7 @@ class _RecetarioCertificadosHistorialScreenState
       if (!mounted) return;
       setState(() {
         _certificados = items;
+        _page = 0;
         _loading = false;
       });
     } catch (e) {
@@ -48,14 +61,15 @@ class _RecetarioCertificadosHistorialScreenState
     }
   }
 
-  Future<String> _certificadoUrl(RecetarioCertificadoResumen certificado) async {
+  Future<String> _certificadoUrl(
+      RecetarioCertificadoResumen certificado) async {
     return await RecetarioService.instance.certificadoHtmlUrl(certificado.id);
   }
 
   Future<void> _openCertificate(RecetarioCertificadoResumen certificado) async {
     final target = await _certificadoUrl(certificado);
-    final ok =
-        await launchUrl(Uri.parse(target), mode: LaunchMode.externalApplication);
+    final ok = await launchUrl(Uri.parse(target),
+        mode: LaunchMode.externalApplication);
     if (!ok && mounted) {
       DocYaSnackbar.show(
         context,
@@ -72,8 +86,8 @@ class _RecetarioCertificadosHistorialScreenState
     return 'Certificado de $paciente\n$url';
   }
 
-  Future<void> _shareCertificate(
-      BuildContext buttonContext, RecetarioCertificadoResumen certificado) async {
+  Future<void> _shareCertificate(BuildContext buttonContext,
+      RecetarioCertificadoResumen certificado) async {
     final box = buttonContext.findRenderObject() as RenderBox?;
     final url = await _certificadoUrl(certificado);
     await SharePlus.instance.share(ShareParams(
@@ -116,6 +130,16 @@ class _RecetarioCertificadosHistorialScreenState
     }
   }
 
+  void _nextPage() {
+    if (_page + 1 >= _totalPages) return;
+    setState(() => _page++);
+  }
+
+  void _prevPage() {
+    if (_page == 0) return;
+    setState(() => _page--);
+  }
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<bool>(
@@ -130,9 +154,9 @@ class _RecetarioCertificadosHistorialScreenState
     final kTeal = DocYaColors(isDark).teal;
     final kGreen = DocYaColors(isDark).green;
     final kText = DocYaColors(isDark).textMain;
-    final totalReposo = _certificados
-        .where((c) => (c.reposoDias ?? 0) > 0)
-        .length;
+    final visibleCertificados = _visibleCertificados;
+    final totalReposo =
+        _certificados.where((c) => (c.reposoDias ?? 0) > 0).length;
 
     return Scaffold(
       backgroundColor: kBg,
@@ -193,7 +217,7 @@ class _RecetarioCertificadosHistorialScreenState
                       'Cuando generes certificados desde la app, aparecerán acá para revisarlos.',
                 )
               else
-                ..._certificados.map(
+                ...visibleCertificados.map(
                   (certificado) => Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: _CertificadoCard(
@@ -205,6 +229,118 @@ class _RecetarioCertificadosHistorialScreenState
                     ),
                   ),
                 ),
+              if (!_loading && _certificados.length > _pageSize)
+                _PaginationControls(
+                  page: _page,
+                  totalPages: _totalPages,
+                  onPrev: _page == 0 ? null : _prevPage,
+                  onNext: _page + 1 >= _totalPages ? null : _nextPage,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PaginationControls extends StatelessWidget {
+  final int page;
+  final int totalPages;
+  final VoidCallback? onPrev;
+  final VoidCallback? onNext;
+
+  const _PaginationControls({
+    required this.page,
+    required this.totalPages,
+    this.onPrev,
+    this.onNext,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = DocYaColors(DocYaThemeNotifier.instance.value);
+    return Container(
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(children: [
+        Expanded(
+          child: _PageButton(
+            icon: PhosphorIconsRegular.caretLeft,
+            label: 'Anterior',
+            enabled: onPrev != null,
+            onTap: onPrev,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(
+            '${page + 1} / $totalPages',
+            style: GoogleFonts.manrope(
+              color: t.textMuted,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        Expanded(
+          child: _PageButton(
+            icon: PhosphorIconsRegular.caretRight,
+            label: 'Siguiente',
+            enabled: onNext != null,
+            onTap: onNext,
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _PageButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool enabled;
+  final VoidCallback? onTap;
+
+  const _PageButton({
+    required this.icon,
+    required this.label,
+    required this.enabled,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = DocYaColors(DocYaThemeNotifier.instance.value);
+    final color = enabled ? t.teal : t.textMuted;
+    return GestureDetector(
+      onTap: enabled ? onTap : null,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.45,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          decoration: BoxDecoration(
+            color: color.withOpacity(0.08),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: color.withOpacity(0.22)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: color, size: 14),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: GoogleFonts.manrope(
+                  color: color,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ],
           ),
         ),
@@ -290,32 +426,20 @@ class _CertificadoCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       certificado.documento,
-                      style:
-                          GoogleFonts.manrope(color: kMuted, fontSize: 12.5),
+                      style: GoogleFonts.manrope(color: kMuted, fontSize: 12.5),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: kGreen.withOpacity(0.13),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: kGreen.withOpacity(0.28)),
-                ),
-                child: Text(
-                  certificado.tipoLabel.toUpperCase(),
-                  style: GoogleFonts.manrope(
-                    color: kGreen,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.6,
-                  ),
-                ),
-              ),
             ],
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: _StatusPill(
+              label: certificado.tipoLabel.toUpperCase(),
+              color: kGreen,
+            ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 14),
@@ -596,6 +720,37 @@ class _InlineMeta extends StatelessWidget {
           style: GoogleFonts.manrope(color: t.textMuted, fontSize: 12.5),
         ),
       ],
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  final String label;
+  final Color color;
+
+  const _StatusPill({required this.label, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(maxWidth: double.infinity),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.13),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withOpacity(0.28)),
+      ),
+      child: Text(
+        label,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: GoogleFonts.manrope(
+          color: color,
+          fontSize: 10,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.6,
+        ),
+      ),
     );
   }
 }

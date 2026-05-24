@@ -11,6 +11,7 @@ import '../widgets/docya_snackbar.dart';
 import '../widgets/pro_ui.dart';
 import 'recetario_certificados_historial_screen.dart';
 import 'recetario_historial_screen.dart';
+import 'recetario_ordenes_historial_screen.dart';
 import 'recetario_pacientes_screen.dart';
 
 // ─── Tokens de tema local ─────────────────────────────────────────────────────
@@ -22,7 +23,8 @@ class _T {
   Color get surface => dark ? const Color(0xFF0D2732) : Colors.white;
   Color get border => dark ? Colors.transparent : const Color(0xFFE2EBF0);
   Color get textMain => dark ? Colors.white : const Color(0xFF0A2030);
-  Color get textMuted => dark ? const Color(0xFF7BA8B8) : const Color(0xFF7A9EAF);
+  Color get textMuted =>
+      dark ? const Color(0xFF7BA8B8) : const Color(0xFF7A9EAF);
   Color get avatarInk => dark ? const Color(0xFF03151B) : Colors.white;
   Color get teal => dark ? const Color(0xFF00D4A8) : const Color(0xFF00B89A);
   Color get blue => dark ? const Color(0xFF60A5FA) : const Color(0xFF3B82F6);
@@ -66,8 +68,7 @@ class _HerramientasScreenState extends State<HerramientasScreen> {
     final prefs = await SharedPreferences.getInstance();
     final tipo = prefs.getString('medico_tipo') ?? 'medico';
     final nombre = prefs.getString('medico_nombre') ?? 'Profesional DocYa';
-    final medicoId =
-        (prefs.getString('medico_id') ?? widget.medicoId).trim();
+    final medicoId = (prefs.getString('medico_id') ?? widget.medicoId).trim();
 
     setState(() {
       _tipo = tipo;
@@ -144,12 +145,27 @@ class _HerramientasScreenState extends State<HerramientasScreen> {
 
   String _fechaHoy() {
     const wd = [
-      'lunes', 'martes', 'miércoles', 'jueves',
-      'viernes', 'sábado', 'domingo',
+      'lunes',
+      'martes',
+      'miércoles',
+      'jueves',
+      'viernes',
+      'sábado',
+      'domingo',
     ];
     const mo = [
-      'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
-      'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+      'enero',
+      'febrero',
+      'marzo',
+      'abril',
+      'mayo',
+      'junio',
+      'julio',
+      'agosto',
+      'septiembre',
+      'octubre',
+      'noviembre',
+      'diciembre',
     ];
     final n = DateTime.now();
     return '${wd[n.weekday - 1]}, ${n.day} de ${mo[n.month - 1]} de ${n.year}';
@@ -175,6 +191,18 @@ class _HerramientasScreenState extends State<HerramientasScreen> {
           builder: (_) => const RecetarioCertificadosHistorialScreen()),
     );
     if (mounted) await _cargarDashboard();
+  }
+
+  Future<void> _goToHistorialOrdenes() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+          builder: (_) => const RecetarioOrdenesHistorialScreen()),
+    );
+    if (mounted) await _cargarDashboard();
+  }
+
+  Future<void> _goToOrdenes() async {
+    await _goToPacientes(RecetarioPacientesMode.orden);
   }
 
   Future<void> _openRecetarioWeb() async {
@@ -248,7 +276,7 @@ class _HerramientasScreenState extends State<HerramientasScreen> {
                 const SizedBox(height: 20),
 
                 // ── CTA Nueva Receta ────────────────────────────────────
-                _buildCta(t)
+                _buildPrimaryShortcuts(t)
                     .animate()
                     .fadeIn(duration: 370.ms, delay: 30.ms)
                     .slideY(begin: 0.07),
@@ -348,44 +376,35 @@ class _HerramientasScreenState extends State<HerramientasScreen> {
     );
   }
 
-  Widget _buildCta(_T t) {
-    return GestureDetector(
-      onTap: () => _goToPacientes(RecetarioPacientesMode.receta),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
-          gradient: const LinearGradient(
-            colors: [Color(0xFF00D4A8), Color(0xFF0091FF)],
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF00D4A8).withOpacity(0.28),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+  Widget _buildPrimaryShortcuts(_T t) {
+    return Column(
+      children: [
+        Row(
           children: [
-            const Icon(
-              PhosphorIconsRegular.plus,
-              color: Color(0xFF032229),
-              size: 18,
+            Expanded(
+              child: _QuickCreateButton(
+                icon: PhosphorIconsRegular.prescription,
+                label: 'Nueva receta',
+                onTap: () => _goToPacientes(RecetarioPacientesMode.receta),
+              ),
             ),
-            const SizedBox(width: 8),
-            Text(
-              'Nueva Receta',
-              style: GoogleFonts.manrope(
-                color: const Color(0xFF032229),
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
+            const SizedBox(width: 10),
+            Expanded(
+              child: _QuickCreateButton(
+                icon: PhosphorIconsRegular.fileText,
+                label: 'Nuevo cert.',
+                onTap: () => _goToPacientes(RecetarioPacientesMode.certificado),
               ),
             ),
           ],
         ),
-      ),
+        const SizedBox(height: 10),
+        _QuickCreateButton(
+          icon: PhosphorIconsRegular.clipboardText,
+          label: 'Nueva orden',
+          onTap: _goToOrdenes,
+        ),
+      ],
     );
   }
 
@@ -394,9 +413,8 @@ class _HerramientasScreenState extends State<HerramientasScreen> {
     final matriculaIcon = _matriculaValidada
         ? PhosphorIconsRegular.sealCheck
         : PhosphorIconsRegular.clockCountdown;
-    final matriculaLabel = (_matricula ?? '').trim().isEmpty
-        ? 'Matrícula'
-        : 'MP $_matricula';
+    final matriculaLabel =
+        (_matricula ?? '').trim().isEmpty ? 'Matrícula' : 'MP $_matricula';
 
     return Column(
       children: [
@@ -504,6 +522,13 @@ class _HerramientasScreenState extends State<HerramientasScreen> {
         onTap: () => _goToPacientes(RecetarioPacientesMode.certificado),
       ),
       (
+        icon: PhosphorIconsRegular.clipboardText,
+        color: t.blue,
+        title: 'Ordenes medicas',
+        subtitle: 'Laboratorio, imagenes y derivaciones',
+        onTap: _goToOrdenes,
+      ),
+      (
         icon: PhosphorIconsRegular.desktop,
         color: t.amber,
         title: 'Recetario web',
@@ -523,6 +548,13 @@ class _HerramientasScreenState extends State<HerramientasScreen> {
         title: 'Historial de certificados',
         subtitle: 'Revisa certificados emitidos y compártelos',
         onTap: _goToHistorialCertificados,
+      ),
+      (
+        icon: PhosphorIconsRegular.clipboardText,
+        color: t.blue,
+        title: 'Historial de ordenes',
+        subtitle: 'Revisa ordenes emitidas y compartelas',
+        onTap: _goToHistorialOrdenes,
       ),
     ];
 
@@ -638,12 +670,10 @@ class _TogglePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activeBg =
-        isDark ? const Color(0xFF00D4A8) : const Color(0xFF0A2030);
+    final activeBg = isDark ? const Color(0xFF00D4A8) : const Color(0xFF0A2030);
     final activeText = isDark ? const Color(0xFF032229) : Colors.white;
-    final inactiveText = isDark
-        ? const Color(0xFF7BA8B8)
-        : const Color(0xFF7A9EAF);
+    final inactiveText =
+        isDark ? const Color(0xFF7BA8B8) : const Color(0xFF7A9EAF);
 
     return GestureDetector(
       onTap: onTap,
@@ -675,6 +705,65 @@ class _TogglePill extends StatelessWidget {
 }
 
 // ─── Stat card ────────────────────────────────────────────────────────────────
+class _QuickCreateButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _QuickCreateButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          gradient: const LinearGradient(
+            colors: [Color(0xFF00D4A8), Color(0xFF0091FF)],
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF00D4A8).withOpacity(0.22),
+              blurRadius: 16,
+              offset: const Offset(0, 7),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(PhosphorIconsRegular.plus,
+                color: Color(0xFF032229), size: 15),
+            const SizedBox(width: 5),
+            Icon(icon, color: const Color(0xFF032229), size: 15),
+            const SizedBox(width: 7),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.manrope(
+                  color: const Color(0xFF032229),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _StatCard extends StatelessWidget {
   final IconData icon;
   final String value;

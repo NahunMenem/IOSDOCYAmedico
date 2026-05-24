@@ -141,7 +141,7 @@ class _LoginScreenProState extends State<LoginScreenPro>
         await http.post(
           url,
           headers: {"Content-Type": "application/json"},
-          body: jsonEncode({"fcm_token": fcmToken}),
+          body: jsonEncode({"fcm_token": fcmToken, "platform": Platform.operatingSystem}),
         );
       }
     } catch (e) {

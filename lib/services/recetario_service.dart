@@ -243,6 +243,70 @@ class RecetarioCertificadoResumen {
   }
 }
 
+class RecetarioEstudioOrden {
+  final String nombre;
+  final String? obs;
+
+  const RecetarioEstudioOrden({
+    required this.nombre,
+    this.obs,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'nombre': nombre,
+        'obs': obs == null || obs!.trim().isEmpty ? null : obs!.trim(),
+      };
+}
+
+class RecetarioOrdenResumen {
+  final int id;
+  final String uuid;
+  final String? cuir;
+  final String tipoOrden;
+  final String tipoLabel;
+  final String? diagnostico;
+  final String prioridad;
+  final String estado;
+  final String? fecha;
+  final String paciente;
+  final String documento;
+
+  const RecetarioOrdenResumen({
+    required this.id,
+    required this.uuid,
+    this.cuir,
+    required this.tipoOrden,
+    required this.tipoLabel,
+    this.diagnostico,
+    required this.prioridad,
+    required this.estado,
+    this.fecha,
+    required this.paciente,
+    required this.documento,
+  });
+
+  factory RecetarioOrdenResumen.fromJson(Map<String, dynamic> json) {
+    String? clean(dynamic value) {
+      final raw = (value ?? '').toString().trim();
+      return raw.isEmpty ? null : raw;
+    }
+
+    return RecetarioOrdenResumen(
+      id: int.tryParse(json['id'].toString()) ?? 0,
+      uuid: (json['uuid'] ?? '').toString(),
+      cuir: clean(json['cuir']),
+      tipoOrden: (json['tipo_orden'] ?? '').toString(),
+      tipoLabel: (json['tipo_label'] ?? 'Orden medica').toString(),
+      diagnostico: clean(json['diagnostico']),
+      prioridad: (json['prioridad'] ?? 'Normal').toString(),
+      estado: (json['estado'] ?? 'valida').toString(),
+      fecha: clean(json['fecha']),
+      paciente: (json['paciente'] ?? 'Paciente').toString(),
+      documento: (json['documento'] ?? '-').toString(),
+    );
+  }
+}
+
 class RecetarioMedicamento {
   final int id;
   final String nombreComercial;
@@ -587,6 +651,31 @@ class RecetarioService {
         '$API_URL/recetario/certificados/$certificadoId/html', token);
   }
 
+  Future<String> ordenHtmlUrl(int ordenId) async {
+    final token = await _getMedicoToken();
+    return _buildHtmlUrlWithToken(
+        '$API_URL/recetario/ordenes/$ordenId/html', token);
+  }
+
+  Future<List<RecetarioOrdenResumen>> listarOrdenes() async {
+    final token = await _getMedicoToken();
+    final response = await http.get(
+      Uri.parse('$API_URL/recetario/ordenes'),
+      headers: _headers(token),
+    );
+    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode != 200) {
+      throw Exception(body['detail'] ?? 'No se pudo cargar las ordenes.');
+    }
+
+    return ((body['ordenes'] as List<dynamic>? ?? const []))
+        .whereType<Map>()
+        .map(
+            (item) => item.map((key, value) => MapEntry(key.toString(), value)))
+        .map(RecetarioOrdenResumen.fromJson)
+        .toList();
+  }
+
   List<String> _splitNombreCompleto(String fullName) {
     final cleaned = fullName
         .trim()
@@ -816,6 +905,42 @@ class RecetarioService {
 
     return RecetarioDocumentoEmitido(
       id: int.tryParse(body['id'].toString()) ?? 0,
+      htmlUrl: _buildHtmlUrlWithToken(body['url_html'].toString(), token),
+    );
+  }
+
+  Future<RecetarioDocumentoEmitido> emitirOrden({
+    required int pacienteId,
+    required String tipoOrden,
+    required List<RecetarioEstudioOrden> estudios,
+    required String diagnostico,
+    String? cie10,
+    String? indicaciones,
+    required String prioridad,
+  }) async {
+    final token = await _getMedicoToken();
+    final response = await http.post(
+      Uri.parse('$API_URL/recetario/ordenes'),
+      headers: _headers(token),
+      body: jsonEncode({
+        'paciente_id': pacienteId,
+        'tipo_orden': tipoOrden,
+        'estudios': estudios.map((item) => item.toJson()).toList(),
+        'diagnostico': diagnostico,
+        'cie10': cie10 == null || cie10.trim().isEmpty ? null : cie10.trim(),
+        'indicaciones': indicaciones == null || indicaciones.trim().isEmpty
+            ? null
+            : indicaciones.trim(),
+        'prioridad': prioridad,
+      }),
+    );
+    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode != 201) {
+      throw Exception(body['detail'] ?? 'No se pudo emitir la orden.');
+    }
+
+    return RecetarioDocumentoEmitido(
+      id: int.tryParse((body['id'] ?? body['orden_id']).toString()) ?? 0,
       htmlUrl: _buildHtmlUrlWithToken(body['url_html'].toString(), token),
     );
   }

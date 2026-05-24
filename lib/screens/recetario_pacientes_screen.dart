@@ -8,9 +8,10 @@ import '../services/recetario_service.dart';
 import '../theme/docya_theme.dart';
 import '../widgets/docya_snackbar.dart';
 import 'recetario_certificado_screen.dart';
+import 'recetario_orden_screen.dart';
 import 'recetario_receta_screen.dart';
 
-enum RecetarioPacientesMode { browse, receta, certificado }
+enum RecetarioPacientesMode { browse, receta, certificado, orden }
 
 InputDecoration _inp(String label, {String? hint}) {
   final t = DocYaColors(DocYaThemeNotifier.instance.value);
@@ -100,8 +101,7 @@ class _RecetarioPacientesScreenState extends State<RecetarioPacientesScreen> {
   void _onSearchChanged(String value) {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 280), () {
-      _loadPacientes(
-          query: value.trim().isEmpty ? null : value.trim());
+      _loadPacientes(query: value.trim().isEmpty ? null : value.trim());
     });
   }
 
@@ -116,9 +116,8 @@ class _RecetarioPacientesScreenState extends State<RecetarioPacientesScreen> {
     if (!mounted || saved == null) return;
 
     await _loadPacientes(
-        query: _searchCtrl.text.trim().isEmpty
-            ? null
-            : _searchCtrl.text.trim());
+        query:
+            _searchCtrl.text.trim().isEmpty ? null : _searchCtrl.text.trim());
 
     if (widget.mode != RecetarioPacientesMode.browse) {
       await _handlePacienteTap(saved);
@@ -137,13 +136,20 @@ class _RecetarioPacientesScreenState extends State<RecetarioPacientesScreen> {
       return;
     }
 
+    if (widget.mode == RecetarioPacientesMode.certificado) {
+      await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => RecetarioCertificadoScreen(paciente: paciente)));
+      return;
+    }
+
     await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => RecetarioCertificadoScreen(paciente: paciente)));
+        builder: (_) => RecetarioOrdenScreen(paciente: paciente)));
   }
 
   String _title() => switch (widget.mode) {
         RecetarioPacientesMode.receta => 'Elegí paciente',
         RecetarioPacientesMode.certificado => 'Paciente para certificado',
+        RecetarioPacientesMode.orden => 'Paciente para orden',
         RecetarioPacientesMode.browse => 'Mis pacientes',
       };
 
@@ -152,6 +158,8 @@ class _RecetarioPacientesScreenState extends State<RecetarioPacientesScreen> {
           'Selecciona un paciente para emitir una receta.',
         RecetarioPacientesMode.certificado =>
           'Selecciona un paciente para emitir un certificado.',
+        RecetarioPacientesMode.orden =>
+          'Selecciona un paciente para generar una orden medica.',
         RecetarioPacientesMode.browse =>
           'Gestiona tu base de pacientes del recetario.',
       };
@@ -165,12 +173,12 @@ class _RecetarioPacientesScreenState extends State<RecetarioPacientesScreen> {
   }
 
   Widget _buildScaffold(BuildContext context, bool isDark) {
-    final _kBg      = DocYaColors(isDark).bg;
+    final _kBg = DocYaColors(isDark).bg;
     final _kSurface = DocYaColors(isDark).surface;
-    final _kInput   = DocYaColors(isDark).input;
-    final _kTeal    = DocYaColors(isDark).teal;
-    final _kText    = DocYaColors(isDark).textMain;
-    final _kMuted   = DocYaColors(isDark).textMuted;
+    final _kInput = DocYaColors(isDark).input;
+    final _kTeal = DocYaColors(isDark).teal;
+    final _kText = DocYaColors(isDark).textMain;
+    final _kMuted = DocYaColors(isDark).textMuted;
     return Scaffold(
       backgroundColor: _kBg,
       appBar: AppBar(
@@ -218,10 +226,8 @@ class _RecetarioPacientesScreenState extends State<RecetarioPacientesScreen> {
                 decoration: _inp(
                   'Buscar por nombre o documento',
                 ).copyWith(
-                  prefixIcon: Icon(
-                      PhosphorIconsRegular.magnifyingGlass,
-                      color: _kMuted,
-                      size: 20),
+                  prefixIcon: Icon(PhosphorIconsRegular.magnifyingGlass,
+                      color: _kMuted, size: 20),
                   filled: true,
                   fillColor: _kInput,
                   border: OutlineInputBorder(
@@ -244,7 +250,8 @@ class _RecetarioPacientesScreenState extends State<RecetarioPacientesScreen> {
               if (_loading)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 72),
-                  child: Center(child: CircularProgressIndicator(color: _kTeal)),
+                  child:
+                      Center(child: CircularProgressIndicator(color: _kTeal)),
                 )
               else if (_pacientes.isEmpty)
                 _EmptyState(
@@ -260,8 +267,7 @@ class _RecetarioPacientesScreenState extends State<RecetarioPacientesScreen> {
                         paciente: p,
                         mode: widget.mode,
                         onTap: () => _handlePacienteTap(p),
-                        onEdit: widget.mode ==
-                                RecetarioPacientesMode.browse
+                        onEdit: widget.mode == RecetarioPacientesMode.browse
                             ? () => _openForm(p)
                             : null,
                       ),
@@ -292,22 +298,23 @@ class _PacienteCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = DocYaColors(DocYaThemeNotifier.instance.value);
     final _kSurface = t.surface;
-    final _kTeal    = t.teal;
-    final _kText    = t.textMain;
-    final _kMuted   = t.textMuted;
+    final _kTeal = t.teal;
+    final _kText = t.textMain;
+    final _kMuted = t.textMuted;
     final actionLabel = switch (mode) {
       RecetarioPacientesMode.browse => 'Editar paciente',
       RecetarioPacientesMode.receta => 'Nueva receta',
       RecetarioPacientesMode.certificado => 'Emitir certificado',
+      RecetarioPacientesMode.orden => 'Generar orden',
     };
     final actionColor = switch (mode) {
       RecetarioPacientesMode.browse => _kMuted,
       RecetarioPacientesMode.receta => _kTeal,
       RecetarioPacientesMode.certificado => const Color(0xFF34D399),
+      RecetarioPacientesMode.orden => const Color(0xFF60A5FA),
     };
-    final initial = paciente.fullName.isEmpty
-        ? 'P'
-        : paciente.fullName[0].toUpperCase();
+    final initial =
+        paciente.fullName.isEmpty ? 'P' : paciente.fullName[0].toUpperCase();
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -344,8 +351,8 @@ class _PacienteCard extends StatelessWidget {
                           fontWeight: FontWeight.w700)),
                   const SizedBox(height: 3),
                   Text(paciente.shortDocument,
-                      style: GoogleFonts.manrope(
-                          color: _kMuted, fontSize: 12.5)),
+                      style:
+                          GoogleFonts.manrope(color: _kMuted, fontSize: 12.5)),
                 ],
               ),
             ),
@@ -365,7 +372,6 @@ class _PacienteCard extends StatelessWidget {
                 ),
               ),
           ]),
-
           if ([
             paciente.sexo,
             paciente.fechaNacimiento,
@@ -386,7 +392,6 @@ class _PacienteCard extends StatelessWidget {
                 _Chip(label: paciente.telefono!),
             ]),
           ],
-
           const SizedBox(height: 14),
           GestureDetector(
             onTap: onTap,
@@ -462,8 +467,7 @@ class _PacienteFormSheetState extends State<_PacienteFormSheet> {
     _cuilCtrl = TextEditingController(text: p?.cuil ?? '');
     _fechaNacimientoCtrl =
         TextEditingController(text: p?.fechaNacimiento ?? '');
-    _observacionesCtrl =
-        TextEditingController(text: p?.observaciones ?? '');
+    _observacionesCtrl = TextEditingController(text: p?.observaciones ?? '');
     _tipoDocumento = p?.tipoDocumento ?? 'DNI';
     _sexo = p?.sexo ?? 'X';
   }
@@ -540,9 +544,9 @@ class _PacienteFormSheetState extends State<_PacienteFormSheet> {
   Widget build(BuildContext context) {
     final t = DocYaColors(DocYaThemeNotifier.instance.value);
     final _kSurface = t.surface;
-    final _kTeal    = t.teal;
-    final _kText    = t.textMain;
-    final _kMuted   = t.textMuted;
+    final _kTeal = t.teal;
+    final _kText = t.textMain;
+    final _kMuted = t.textMuted;
     final viewInsets = MediaQuery.of(context).viewInsets.bottom;
     return Container(
       margin: EdgeInsets.fromLTRB(12, 0, 12, viewInsets + 12),
@@ -572,13 +576,9 @@ class _PacienteFormSheetState extends State<_PacienteFormSheet> {
               const SizedBox(height: 18),
 
               Text(
-                widget.paciente == null
-                    ? 'Nuevo paciente'
-                    : 'Editar paciente',
+                widget.paciente == null ? 'Nuevo paciente' : 'Editar paciente',
                 style: GoogleFonts.manrope(
-                    color: _kText,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800),
+                    color: _kText, fontSize: 20, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 18),
 
@@ -606,8 +606,8 @@ class _PacienteFormSheetState extends State<_PacienteFormSheet> {
                     style: GoogleFonts.manrope(color: _kText),
                     decoration: _inp('Tipo doc.'),
                     items: const ['DNI', 'CI', 'Pasaporte', 'LC', 'LE']
-                        .map((item) => DropdownMenuItem(
-                            value: item, child: Text(item)))
+                        .map((item) =>
+                            DropdownMenuItem(value: item, child: Text(item)))
                         .toList(),
                     onChanged: (v) =>
                         setState(() => _tipoDocumento = v ?? 'DNI'),
@@ -727,15 +727,16 @@ class _SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = DocYaColors(DocYaThemeNotifier.instance.value);
     final _kSurface = t.surface;
-    final _kMuted   = t.textMuted;
-    final _kText    = t.textMain;
+    final _kMuted = t.textMuted;
+    final _kText = t.textMain;
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
           color: _kSurface, borderRadius: BorderRadius.circular(20)),
       child: Row(children: [
         Container(
-          width: 46, height: 46,
+          width: 46,
+          height: 46,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: iconColor.withOpacity(0.13),
@@ -757,7 +758,9 @@ class _SectionHeader extends StatelessWidget {
               const SizedBox(height: 4),
               Text(title,
                   style: GoogleFonts.manrope(
-                      color: _kText, fontSize: 15, fontWeight: FontWeight.w700)),
+                      color: _kText,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700)),
               const SizedBox(height: 2),
               Text(subtitle,
                   style: GoogleFonts.manrope(color: _kMuted, fontSize: 12)),
@@ -804,8 +807,7 @@ class _GradientFab extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding:
-            const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
               colors: [Color(0xFF00D4A8), Color(0xFF0091FF)]),
@@ -839,10 +841,7 @@ class _GradientButton extends StatelessWidget {
   final bool busy;
 
   const _GradientButton(
-      {required this.icon,
-      required this.label,
-      this.onTap,
-      this.busy = false});
+      {required this.icon, required this.label, this.onTap, this.busy = false});
 
   @override
   Widget build(BuildContext context) {
@@ -864,8 +863,7 @@ class _GradientButton extends StatelessWidget {
                   width: 16,
                   height: 16,
                   child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Color(0xFF032229)))
+                      strokeWidth: 2, color: Color(0xFF032229)))
             else
               Icon(icon, color: const Color(0xFF032229), size: 17),
             const SizedBox(width: 8),

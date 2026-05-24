@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
@@ -18,8 +17,20 @@ class RecetarioHistorialScreen extends StatefulWidget {
 }
 
 class _RecetarioHistorialScreenState extends State<RecetarioHistorialScreen> {
+  static const int _pageSize = 4;
   bool _loading = true;
+  int _page = 0;
   List<RecetarioRecetaResumen> _recetas = [];
+
+  int get _totalPages =>
+      _recetas.isEmpty ? 1 : ((_recetas.length - 1) ~/ _pageSize) + 1;
+
+  List<RecetarioRecetaResumen> get _visibleRecetas {
+    final start = _page * _pageSize;
+    final end = (start + _pageSize).clamp(0, _recetas.length);
+    if (start >= _recetas.length) return const [];
+    return _recetas.sublist(start, end);
+  }
 
   @override
   void initState() {
@@ -34,6 +45,7 @@ class _RecetarioHistorialScreenState extends State<RecetarioHistorialScreen> {
       if (!mounted) return;
       setState(() {
         _recetas = items;
+        _page = 0;
         _loading = false;
       });
     } catch (e) {
@@ -50,11 +62,13 @@ class _RecetarioHistorialScreenState extends State<RecetarioHistorialScreen> {
 
   Future<void> _openRecipe(RecetarioRecetaResumen receta) async {
     final target = await _recipeUrl(receta);
-    final ok =
-        await launchUrl(Uri.parse(target), mode: LaunchMode.externalApplication);
+    final ok = await launchUrl(Uri.parse(target),
+        mode: LaunchMode.externalApplication);
     if (!ok && mounted) {
-      DocYaSnackbar.show(context, title: 'Historial',
-          message: 'No se pudo abrir la receta.', type: SnackType.error);
+      DocYaSnackbar.show(context,
+          title: 'Historial',
+          message: 'No se pudo abrir la receta.',
+          type: SnackType.error);
     }
   }
 
@@ -89,8 +103,10 @@ class _RecetarioHistorialScreenState extends State<RecetarioHistorialScreen> {
     final ok = await launchUrl(Uri.parse('https://wa.me/?text=$text'),
         mode: LaunchMode.externalApplication);
     if (!ok && mounted) {
-      DocYaSnackbar.show(context, title: 'WhatsApp',
-          message: 'No se pudo abrir WhatsApp.', type: SnackType.error);
+      DocYaSnackbar.show(context,
+          title: 'WhatsApp',
+          message: 'No se pudo abrir WhatsApp.',
+          type: SnackType.error);
     }
   }
 
@@ -101,9 +117,21 @@ class _RecetarioHistorialScreenState extends State<RecetarioHistorialScreen> {
     final ok = await launchUrl(Uri.parse('mailto:?subject=$subject&body=$body'),
         mode: LaunchMode.externalApplication);
     if (!ok && mounted) {
-      DocYaSnackbar.show(context, title: 'Correo',
-          message: 'No se pudo abrir la app de correo.', type: SnackType.error);
+      DocYaSnackbar.show(context,
+          title: 'Correo',
+          message: 'No se pudo abrir la app de correo.',
+          type: SnackType.error);
     }
+  }
+
+  void _nextPage() {
+    if (_page + 1 >= _totalPages) return;
+    setState(() => _page++);
+  }
+
+  void _prevPage() {
+    if (_page == 0) return;
+    setState(() => _page--);
   }
 
   @override
@@ -115,13 +143,14 @@ class _RecetarioHistorialScreenState extends State<RecetarioHistorialScreen> {
   }
 
   Widget _buildScaffold(BuildContext context, bool isDark) {
-    final _kBg      = DocYaColors(isDark).bg;
+    final _kBg = DocYaColors(isDark).bg;
     final _kSurface = DocYaColors(isDark).surface;
-    final _kTeal    = DocYaColors(isDark).teal;
-    final _kGreen   = DocYaColors(isDark).green;
-    final _kRed     = DocYaColors(isDark).red;
-    final _kText    = DocYaColors(isDark).textMain;
-    final _kMuted   = DocYaColors(isDark).textMuted;
+    final _kTeal = DocYaColors(isDark).teal;
+    final _kGreen = DocYaColors(isDark).green;
+    final _kRed = DocYaColors(isDark).red;
+    final _kText = DocYaColors(isDark).textMain;
+    final _kMuted = DocYaColors(isDark).textMuted;
+    final visibleRecetas = _visibleRecetas;
     final validas = _recetas.where((r) => r.estado == 'valida').length;
     final anuladas = _recetas.length - validas;
 
@@ -179,7 +208,8 @@ class _RecetarioHistorialScreenState extends State<RecetarioHistorialScreen> {
               if (_loading)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 72),
-                  child: Center(child: CircularProgressIndicator(color: _kTeal)),
+                  child:
+                      Center(child: CircularProgressIndicator(color: _kTeal)),
                 )
               else if (_recetas.isEmpty)
                 _EmptyState(
@@ -189,7 +219,7 @@ class _RecetarioHistorialScreenState extends State<RecetarioHistorialScreen> {
                       'Cuando emitas recetas desde la app, aparecerán acá con su estado.',
                 )
               else
-                ..._recetas.map((r) => Padding(
+                ...visibleRecetas.map((r) => Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: _RecetaCard(
                         receta: r,
@@ -199,6 +229,118 @@ class _RecetarioHistorialScreenState extends State<RecetarioHistorialScreen> {
                         onShare: (ctx) => _shareRecipe(ctx, r),
                       ),
                     )),
+              if (!_loading && _recetas.length > _pageSize)
+                _PaginationControls(
+                  page: _page,
+                  totalPages: _totalPages,
+                  onPrev: _page == 0 ? null : _prevPage,
+                  onNext: _page + 1 >= _totalPages ? null : _nextPage,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PaginationControls extends StatelessWidget {
+  final int page;
+  final int totalPages;
+  final VoidCallback? onPrev;
+  final VoidCallback? onNext;
+
+  const _PaginationControls({
+    required this.page,
+    required this.totalPages,
+    this.onPrev,
+    this.onNext,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = DocYaColors(DocYaThemeNotifier.instance.value);
+    return Container(
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(children: [
+        Expanded(
+          child: _PageButton(
+            icon: PhosphorIconsRegular.caretLeft,
+            label: 'Anterior',
+            enabled: onPrev != null,
+            onTap: onPrev,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(
+            '${page + 1} / $totalPages',
+            style: GoogleFonts.manrope(
+              color: t.textMuted,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        Expanded(
+          child: _PageButton(
+            icon: PhosphorIconsRegular.caretRight,
+            label: 'Siguiente',
+            enabled: onNext != null,
+            onTap: onNext,
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _PageButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool enabled;
+  final VoidCallback? onTap;
+
+  const _PageButton({
+    required this.icon,
+    required this.label,
+    required this.enabled,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = DocYaColors(DocYaThemeNotifier.instance.value);
+    final color = enabled ? t.teal : t.textMuted;
+    return GestureDetector(
+      onTap: enabled ? onTap : null,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.45,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          decoration: BoxDecoration(
+            color: color.withOpacity(0.08),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: color.withOpacity(0.22)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: color, size: 14),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: GoogleFonts.manrope(
+                  color: color,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ],
           ),
         ),
@@ -227,11 +369,11 @@ class _RecetaCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = DocYaColors(DocYaThemeNotifier.instance.value);
     final _kSurface = t.surface;
-    final _kMuted   = t.textMuted;
-    final _kText    = t.textMain;
-    final _kTeal    = t.teal;
-    final _kGreen   = t.green;
-    final _kRed     = t.red;
+    final _kMuted = t.textMuted;
+    final _kText = t.textMain;
+    final _kTeal = t.teal;
+    final _kGreen = t.green;
+    final _kRed = t.red;
     final isValida = receta.estado == 'valida';
     final statusColor = isValida ? _kGreen : _kRed;
     final statusIcon = isValida
@@ -299,8 +441,7 @@ class _RecetaCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: statusColor.withOpacity(0.13),
                   borderRadius: BorderRadius.circular(999),
-                  border:
-                      Border.all(color: statusColor.withOpacity(0.28)),
+                  border: Border.all(color: statusColor.withOpacity(0.28)),
                 ),
                 child: Text(
                   receta.estado.toUpperCase(),
@@ -316,8 +457,7 @@ class _RecetaCard extends StatelessWidget {
 
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 14),
-            child: Divider(
-                height: 1, color: _kMuted.withOpacity(0.15)),
+            child: Divider(height: 1, color: _kMuted.withOpacity(0.15)),
           ),
 
           // ── Diagnostico ─────────────────────────────────────────────
@@ -338,8 +478,7 @@ class _RecetaCard extends StatelessWidget {
                   color: _kMuted, size: 13),
               const SizedBox(width: 6),
               Text(receta.fecha!,
-                  style: GoogleFonts.manrope(
-                      color: _kMuted, fontSize: 12.5)),
+                  style: GoogleFonts.manrope(color: _kMuted, fontSize: 12.5)),
             ]),
 
           const SizedBox(height: 16),
@@ -425,8 +564,8 @@ class _SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = DocYaColors(DocYaThemeNotifier.instance.value);
     final _kSurface = t.surface;
-    final _kMuted   = t.textMuted;
-    final _kText    = t.textMain;
+    final _kMuted = t.textMuted;
+    final _kText = t.textMain;
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -461,8 +600,7 @@ class _SectionHeader extends StatelessWidget {
                       fontWeight: FontWeight.w700)),
               const SizedBox(height: 2),
               Text(subtitle,
-                  style:
-                      GoogleFonts.manrope(color: _kMuted, fontSize: 12)),
+                  style: GoogleFonts.manrope(color: _kMuted, fontSize: 12)),
             ],
           ),
         ),
@@ -530,9 +668,7 @@ class _OutlineBtn extends StatelessWidget {
             const SizedBox(width: 7),
             Text(label,
                 style: GoogleFonts.manrope(
-                    color: color,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700)),
+                    color: color, fontSize: 13, fontWeight: FontWeight.w700)),
           ],
         ),
       ),
@@ -552,7 +688,7 @@ class _EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = DocYaColors(DocYaThemeNotifier.instance.value);
     final _kMuted = t.textMuted;
-    final _kText  = t.textMain;
+    final _kText = t.textMain;
     return Container(
       padding: const EdgeInsets.all(32),
       child: Column(children: [
@@ -564,7 +700,8 @@ class _EmptyState extends StatelessWidget {
             textAlign: TextAlign.center),
         const SizedBox(height: 8),
         Text(subtitle,
-            style: GoogleFonts.manrope(color: _kMuted, fontSize: 13, height: 1.5),
+            style:
+                GoogleFonts.manrope(color: _kMuted, fontSize: 13, height: 1.5),
             textAlign: TextAlign.center),
       ]),
     );
