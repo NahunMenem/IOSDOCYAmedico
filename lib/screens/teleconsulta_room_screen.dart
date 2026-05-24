@@ -58,17 +58,18 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
           },
         ),
       );
-    _configureAndroidPermissions();
+    _configureWebViewPermissions();
     _requestPermissionsAndLoad();
   }
 
-  void _configureAndroidPermissions() {
+  void _configureWebViewPermissions() {
+    _controller.platform.setOnPlatformPermissionRequest((request) {
+      request.grant();
+    });
+
     final platformController = _controller.platform;
     if (platformController is AndroidWebViewController) {
       platformController.setMediaPlaybackRequiresUserGesture(false);
-      platformController.setOnPlatformPermissionRequest((request) {
-        request.grant();
-      });
     }
   }
 
@@ -140,7 +141,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Herramientas clínicas',
+                'Documentos para esta consulta',
                 style: GoogleFonts.manrope(
                   color: _textMain,
                   fontSize: 20,
@@ -156,12 +157,22 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
+              const SizedBox(height: 8),
+              Text(
+                'Todo lo que generes desde aca queda asociado a esta teleconsulta y el paciente lo ve en su perfil de DocYa.',
+                style: GoogleFonts.manrope(
+                  color: _textMain.withOpacity(0.66),
+                  fontSize: 12.8,
+                  height: 1.35,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
               const SizedBox(height: 16),
               _toolTile(
                 sheetContext,
                 icon: PhosphorIconsRegular.fileText,
                 title: 'Crear certificado',
-                subtitle: 'Generar certificado médico para el paciente.',
+                subtitle: 'Se guarda en el perfil del paciente al emitirlo.',
                 page: CertificadoScreen(
                   consultaId: widget.consultaId,
                   medicoId: widget.medicoId,
@@ -173,7 +184,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                 sheetContext,
                 icon: PhosphorIconsRegular.pill,
                 title: 'Crear receta',
-                subtitle: 'Emitir receta y dejarla disponible en DocYa.',
+                subtitle: 'El paciente la recibe en Recetas y certificados.',
                 page: RecetaScreen(
                   consultaId: widget.consultaId,
                   medicoId: widget.medicoId,
@@ -185,12 +196,22 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                 sheetContext,
                 icon: PhosphorIconsRegular.firstAidKit,
                 title: 'Cargar medicación',
-                subtitle: 'Agregar medicación al pastillero del paciente.',
+                subtitle: 'Se agrega al pastillero del paciente.',
                 page: MedicacionPlanScreen(
                   consultaId: widget.consultaId,
                   medicoId: widget.medicoId,
                   pacienteUuid: widget.pacienteUuid,
                   pacienteNombre: widget.pacienteNombre,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'No hace falta enviarlo por fuera: DocYa lo deja disponible automaticamente.',
+                style: GoogleFonts.manrope(
+                  color: _textMain.withOpacity(0.48),
+                  fontSize: 12,
+                  height: 1.35,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
@@ -304,8 +325,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                 onPressed: () => Navigator.of(ctx).pop(false),
                 style: TextButton.styleFrom(
                   foregroundColor: _primary,
-                  textStyle:
-                      GoogleFonts.manrope(fontWeight: FontWeight.w800),
+                  textStyle: GoogleFonts.manrope(fontWeight: FontWeight.w800),
                 ),
                 child: const Text('Continuar en llamada'),
               ),
@@ -313,8 +333,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                 onPressed: () => Navigator.of(ctx).pop(true),
                 style: TextButton.styleFrom(
                   foregroundColor: const Color(0xFFf87171),
-                  textStyle:
-                      GoogleFonts.manrope(fontWeight: FontWeight.w700),
+                  textStyle: GoogleFonts.manrope(fontWeight: FontWeight.w700),
                 ),
                 child: const Text('Finalizar y salir'),
               ),
