@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -7,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../globals.dart';
 import '../widgets/pro_ui.dart';
 
 class ConsultaDetalleScreen extends StatefulWidget {
@@ -19,8 +19,8 @@ class ConsultaDetalleScreen extends StatefulWidget {
 }
 
 class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
-  bool _tieneReceta = false;
-  bool _tieneCertificado = false;
+  List<Map<String, dynamic>> _documentos = [];
+  Map<String, dynamic>? _historiaClinica;
   bool _loading = false;
 
   Color _colorEstado(String estado) {
@@ -49,26 +49,64 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
   Future<void> _verificarArchivos() async {
     setState(() => _loading = true);
     try {
-      final pacienteUuid = widget.consulta['paciente_uuid'];
-      final res = await http.get(
-        Uri.parse(
-          'https://docya-railway-production.up.railway.app/pacientes/$pacienteUuid/archivos',
-        ),
-      );
+      final consultaId = int.tryParse((widget.consulta['id'] ?? '').toString());
+      final pacienteUuid = (widget.consulta['paciente_uuid'] ?? '').toString();
+      final futures = <Future<http.Response>>[
+        http.get(Uri.parse('$API_URL/consultas/$consultaId/nota')),
+      ];
 
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
+      if (pacienteUuid.isNotEmpty && pacienteUuid != 'null') {
+        futures.add(
+          http.get(Uri.parse('$API_URL/pacientes/$pacienteUuid/archivos')),
+        );
+      }
+
+      final responses = await Future.wait(futures);
+      final notaRes = responses.first;
+      final archivosRes = responses.length > 1 ? responses[1] : null;
+
+      Map<String, dynamic>? historia;
+      if (notaRes.statusCode == 200) {
+        final data = jsonDecode(notaRes.body);
+        final nota = data is Map ? data['nota'] : null;
+        final contenido = nota is Map ? nota['contenido'] : null;
+        if (contenido != null) {
+          dynamic parsed = contenido;
+          if (contenido is String) {
+            try {
+              parsed = jsonDecode(contenido);
+            } catch (_) {
+              parsed = {'observacion': contenido};
+            }
+          }
+          if (parsed is Map) {
+            historia =
+                parsed.map((key, value) => MapEntry(key.toString(), value));
+          }
+        }
+      }
+
+      final documentos = <Map<String, dynamic>>[];
+      if (archivosRes?.statusCode == 200) {
+        final data = jsonDecode(archivosRes!.body);
         if (data is List) {
           for (final a in data) {
-            if (a['url'].toString().contains('/receta')) {
-              _tieneReceta = true;
-            }
-            if (a['url'].toString().contains('/certificado')) {
-              _tieneCertificado = true;
+            if (a is! Map) continue;
+            final item = a.map((key, value) => MapEntry(key.toString(), value));
+            final docConsultaId =
+                int.tryParse((item['consulta_id'] ?? '').toString());
+            if (consultaId != null && docConsultaId == consultaId) {
+              documentos.add(item);
             }
           }
         }
       }
+
+      if (!mounted) return;
+      setState(() {
+        _historiaClinica = historia;
+        _documentos = documentos;
+      });
     } catch (e) {
       debugPrint('Error verificando archivos: $e');
     }
@@ -77,7 +115,8 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
   }
 
   Future<void> _abrirEnlace(String url) async {
-    final uri = Uri.parse(url);
+    final absoluteUrl = url.startsWith('http') ? url : '$API_URL$url';
+    final uri = Uri.parse(absoluteUrl);
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } else if (mounted) {
@@ -162,32 +201,43 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
                     ),
                   ).animate().fadeIn(duration: 470.ms).slideY(begin: 0.12),
                   const SizedBox(height: 24),
-                  if (estado == 'finalizada' &&
-                      (_tieneReceta || _tieneCertificado))
+                  if (_historiaClinica != null) ...[
+                    _sectionCard(
+                      title: 'Historia clinica cargada',
+                      child: _historiaClinicaCard(_historiaClinica!),
+                    ).animate().fadeIn(duration: 500.ms).slideY(begin: 0.10),
+                    const SizedBox(height: 18),
+                  ],
+                  if (estado == 'finalizada' && _documentos.isNotEmpty)
                     _sectionCard(
                       title: 'Documentos clinicos',
                       child: Column(
                         children: [
-                          if (_tieneReceta)
+                          for (int i = 0; i < _documentos.length; i++) ...[
                             _botonAccion(
-                              icon: Icons.receipt_long,
-                              label: 'Ver receta medica',
-                              color: const Color(0xFF14B8A6),
+                              icon: _documentos[i]['tipo']
+                                          ?.toString()
+                                          .toLowerCase()
+                                          .contains('certificado') ==
+                                      true
+                                  ? Icons.description_outlined
+                                  : Icons.receipt_long,
+                              label:
+                                  'Ver ${(_documentos[i]['tipo'] ?? 'documento').toString().toLowerCase()}',
+                              color: _documentos[i]['tipo']
+                                          ?.toString()
+                                          .toLowerCase()
+                                          .contains('certificado') ==
+                                      true
+                                  ? Colors.blueAccent
+                                  : const Color(0xFF14B8A6),
                               onTap: () => _abrirEnlace(
-                                'https://docya-railway-production.up.railway.app/consultas/${c["id"]}/receta',
+                                (_documentos[i]['url'] ?? '').toString(),
                               ),
                             ),
-                          if (_tieneReceta && _tieneCertificado)
-                            const SizedBox(height: 15),
-                          if (_tieneCertificado)
-                            _botonAccion(
-                              icon: Icons.description_outlined,
-                              label: 'Ver certificado',
-                              color: Colors.blueAccent,
-                              onTap: () => _abrirEnlace(
-                                'https://docya-railway-production.up.railway.app/consultas/${c["id"]}/certificado',
-                              ),
-                            ),
+                            if (i < _documentos.length - 1)
+                              const SizedBox(height: 15),
+                          ],
                         ],
                       ),
                     ).animate().fadeIn(duration: 520.ms).slideY(begin: 0.10)
@@ -386,6 +436,53 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _historiaClinicaCard(Map<String, dynamic> historia) {
+    final signos = historia['signos_vitales'];
+    final rows = <MapEntry<String, String>>[
+      MapEntry('Motivo', (historia['motivo'] ?? '').toString()),
+      MapEntry('Diagnostico', (historia['diagnostico'] ?? '').toString()),
+      if (signos is Map)
+        MapEntry(
+          'Signos vitales',
+          [
+            if ((signos['ta'] ?? '').toString().trim().isNotEmpty)
+              "TA ${signos['ta']}",
+            if ((signos['sat'] ?? '').toString().trim().isNotEmpty)
+              "Sat ${signos['sat']}",
+            if ((signos['temp'] ?? '').toString().trim().isNotEmpty)
+              "Temp ${signos['temp']}",
+            if ((signos['fc'] ?? '').toString().trim().isNotEmpty)
+              "FC ${signos['fc']}",
+          ].join(' · '),
+        ),
+      MapEntry('Respiratorio', (historia['respiratorio'] ?? '').toString()),
+      MapEntry('Cardiovascular', (historia['cardio'] ?? '').toString()),
+      MapEntry('Abdomen', (historia['abdomen'] ?? '').toString()),
+      MapEntry('SNC', (historia['snc'] ?? '').toString()),
+      MapEntry('Observaciones', (historia['observacion'] ?? '').toString()),
+    ].where((item) => item.value.trim().isNotEmpty).toList();
+
+    if (rows.isEmpty) {
+      return const ProEmptyState(
+        icon: Icons.note_alt_outlined,
+        title: 'Sin detalle para mostrar',
+        subtitle: 'La historia clinica existe, pero no tiene campos cargados.',
+      );
+    }
+
+    return Column(
+      children: [
+        for (int i = 0; i < rows.length; i++)
+          _infoCard(
+            icon: Icons.note_alt_outlined,
+            titulo: rows[i].key,
+            contenido: rows[i].value,
+            last: i == rows.length - 1,
+          ),
+      ],
     );
   }
 

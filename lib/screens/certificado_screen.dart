@@ -348,6 +348,7 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
       final resultado =
           await RecetarioService.instance.emitirCertificadoDesdeConsulta(
         pacienteUuid: widget.pacienteUuid,
+        consultaId: widget.consultaId,
         tipoCertificado: _selectedTemplate.id,
         diagnostico: _diagnosticoCtrl.text.trim(),
         reposoDias: int.tryParse(_reposoCtrl.text.trim()),

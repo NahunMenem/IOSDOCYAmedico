@@ -845,6 +845,7 @@ class RecetarioService {
 
   Future<RecetarioDocumentoEmitido> emitirCertificadoDesdeConsulta({
     required String pacienteUuid,
+    required int consultaId,
     required String tipoCertificado,
     required String diagnostico,
     required int? reposoDias,
@@ -859,6 +860,7 @@ class RecetarioService {
       headers: _headers(token),
       body: jsonEncode({
         'paciente_id': pacienteId,
+        'consulta_id': consultaId,
         'tipo_certificado': tipoCertificado,
         'diagnostico': diagnostico,
         'reposo_dias': reposoDias,
@@ -947,6 +949,7 @@ class RecetarioService {
 
   Future<RecetarioDocumentoEmitido> emitirRecetaDesdeConsulta({
     required String pacienteUuid,
+    required int consultaId,
     required String diagnostico,
     required String obraSocial,
     required String plan,
@@ -961,6 +964,7 @@ class RecetarioService {
       headers: _headers(token),
       body: jsonEncode({
         'paciente_id': pacienteId,
+        'consulta_id': consultaId,
         'obra_social': obraSocial.isEmpty ? null : obraSocial,
         'plan': plan.isEmpty ? null : plan,
         'nro_credencial': nroCredencial.isEmpty ? null : nroCredencial,
