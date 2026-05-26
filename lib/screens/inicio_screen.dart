@@ -330,8 +330,12 @@ class _InicioScreenState extends State<InicioScreen>
     await prefs.setBool("disponible", value);
   }
 
+  bool _ubicacionPeriodicaPreConsultaActiva() => false;
+
   void _iniciarEnvioUbicacionPeriodico() {
     _timerUbicacion?.cancel();
+    _timerUbicacion = null;
+    if (!_ubicacionPeriodicaPreConsultaActiva()) return;
 
     _timerUbicacion = Timer.periodic(
       const Duration(seconds: 20),
@@ -402,23 +406,10 @@ class _InicioScreenState extends State<InicioScreen>
   // 🚀 INICIAR SERVICIO BACKGROUND
   // --------------------------------------------------------
   Future<void> _iniciarServicioBackground() async {
-    if (!(await isBackgroundServiceRunning())) {
-      await initializeService();
-      await startBackgroundService();
-
-      for (int i = 0; i < 10; i++) {
-        if (await isBackgroundServiceRunning()) {
-          break;
-        }
-        await Future.delayed(const Duration(milliseconds: 300));
-      }
-    }
-
-    // Enviar el userId al background
-    for (int i = 0; i < 3; i++) {
-      await sendBackgroundCommand("setUserId", {"userId": widget.userId});
-      await Future.delayed(const Duration(milliseconds: 350));
-    }
+    // Background WS/ping/ubicacion periodica desactivados.
+    // Las consultas llegan por push/listado. La ubicacion en vivo se inicia
+    // cuando hay una consulta aceptada.
+    return;
   }
 
   // --------------------------------------------------------

@@ -67,25 +67,11 @@ Future<void> sendBackgroundCommand(String method,
 @pragma('vm:entry-point')
 Future<bool> onIosBackground(ServiceInstance service) async {
   WidgetsFlutterBinding.ensureInitialized();
-  final prefs = await SharedPreferences.getInstance();
-  final medicoId = prefs.getString("medico_id");
-  final disponible = prefs.getBool("disponible") ?? false;
-
-  if (disponible && medicoId != null && medicoId.isNotEmpty) {
-    try {
-      await http.post(
-        Uri.parse(
-          "https://docya-railway-production.up.railway.app/medico/$medicoId/ping",
-        ),
-      );
-      print("[iOS BG] Ping fetch enviado");
-    } catch (e) {
-      print("[iOS BG] Error ping fetch: $e");
-    }
-  }
-
+  // Background ping desactivado. Las consultas llegan por push/listado.
   return true;
 }
+
+bool _servicioPersistentePreConsultaActivo() => false;
 
 // ==================================================
 // 🚀 BACKGROUND ENTRY POINT
@@ -96,6 +82,10 @@ Future<bool> onIosBackground(ServiceInstance service) async {
 @pragma('vm:entry-point')
 void onStart(ServiceInstance service) async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (!_servicioPersistentePreConsultaActivo()) {
+    service.on("stopService").listen((_) => service.stopSelf());
+    return;
+  }
 
   // iOS no necesita nada aquí — el proceso muere en ~30s igual.
   // El profesional recibe el push, abre la app y acepta la consulta.
