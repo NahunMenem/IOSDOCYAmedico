@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -42,8 +43,10 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
   static const Color _textDark = Color(0xFF04232A);
 
   late final WebViewController _controller;
+  Timer? _statusPoller;
   bool _loading = true;
   bool _finalizando = false;
+  bool _cerrada = false;
 
   @override
   void initState() {
@@ -60,6 +63,15 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
       );
     _configureWebViewPermissions();
     _requestPermissionsAndLoad();
+    _statusPoller =
+        Timer.periodic(const Duration(seconds: 4), (_) => _fetchStatus());
+    _fetchStatus();
+  }
+
+  @override
+  void dispose() {
+    _statusPoller?.cancel();
+    super.dispose();
   }
 
   void _configureWebViewPermissions() {
@@ -99,13 +111,43 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     );
   }
 
+  Future<void> _fetchStatus() async {
+    if (_cerrada) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('auth_token_medico') ?? '';
+      final res = await http.get(
+        Uri.parse('$API_URL/teleconsultas/${widget.consultaId}'),
+        headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
+      );
+      if (res.statusCode != 200 || !mounted) return;
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      if (data['estado'] == 'finalizada') {
+        _goToFinished();
+      }
+    } catch (_) {
+      // No cerramos la sala por una falla transitoria al consultar estado.
+    }
+  }
+
+  void _goToFinished() {
+    if (_cerrada || !mounted) return;
+    _cerrada = true;
+    _statusPoller?.cancel();
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => const TeleconsultaFinalizadaMedicoScreen(),
+      ),
+    );
+  }
+
   Future<void> _finalizar() async {
-    if (_finalizando) return;
+    if (_finalizando || _cerrada) return;
     setState(() => _finalizando = true);
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('auth_token_medico') ?? '';
-      await http.post(
+      final res = await http.post(
         Uri.parse('$API_URL/teleconsultas/${widget.consultaId}/finalizar'),
         headers: {
           'Content-Type': 'application/json',
@@ -113,12 +155,11 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
         },
         body: jsonEncode({'medico_id': widget.medicoId}),
       );
-      if (mounted) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (_) => const TeleconsultaFinalizadaMedicoScreen(),
-          ),
-        );
+      if (!mounted) return;
+      if (res.statusCode == 200) {
+        _goToFinished();
+      } else {
+        await _fetchStatus();
       }
     } finally {
       if (mounted) setState(() => _finalizando = false);
@@ -375,6 +416,35 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _primary,
                       foregroundColor: _textDark,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                ),
+              if (!_loading && !_finalizando)
+                Positioned(
+                  right: 16,
+                  bottom: 18,
+                  child: ElevatedButton.icon(
+                    onPressed: _finalizar,
+                    icon:
+                        const Icon(PhosphorIconsRegular.checkCircle, size: 19),
+                    label: Text(
+                      'Finalizar',
+                      style: GoogleFonts.manrope(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 13,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFf87171),
+                      foregroundColor: Colors.white,
                       elevation: 0,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
