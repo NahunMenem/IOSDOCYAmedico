@@ -12,8 +12,11 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../globals.dart';
 import 'certificado_screen.dart';
+import 'historia_clinica_screen.dart';
 import 'medicacion_plan_screen.dart';
 import 'receta_screen.dart';
+import 'recetario_orden_screen.dart';
+import '../services/recetario_service.dart';
 import 'teleconsulta_finalizada_medico_screen.dart';
 
 class TeleconsultaRoomScreen extends StatefulWidget {
@@ -63,8 +66,10 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
       );
     _configureWebViewPermissions();
     _requestPermissionsAndLoad();
-    _statusPoller =
-        Timer.periodic(const Duration(seconds: 4), (_) => _fetchStatus());
+    _statusPoller = Timer.periodic(
+      const Duration(seconds: 4),
+      (_) => _fetchStatus(),
+    );
     _fetchStatus();
   }
 
@@ -111,8 +116,8 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     );
   }
 
-  Future<void> _fetchStatus() async {
-    if (_cerrada) return;
+  Future<bool> _fetchStatus() async {
+    if (_cerrada) return true;
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('auth_token_medico') ?? '';
@@ -120,14 +125,16 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
         Uri.parse('$API_URL/teleconsultas/${widget.consultaId}'),
         headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
       );
-      if (res.statusCode != 200 || !mounted) return;
+      if (res.statusCode != 200 || !mounted) return false;
       final data = jsonDecode(res.body) as Map<String, dynamic>;
       if (data['estado'] == 'finalizada') {
         _goToFinished();
+        return true;
       }
     } catch (_) {
       // No cerramos la sala por una falla transitoria al consultar estado.
     }
+    return false;
   }
 
   void _goToFinished() {
@@ -159,11 +166,31 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
       if (res.statusCode == 200) {
         _goToFinished();
       } else {
-        await _fetchStatus();
+        final finalizada = await _fetchStatus();
+        if (!finalizada && mounted) _showFinalizarError();
       }
+    } catch (_) {
+      if (mounted) _showFinalizarError();
     } finally {
       if (mounted) setState(() => _finalizando = false);
     }
+  }
+
+  void _showFinalizarError() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: const Color(0xFF102730),
+        content: const Text(
+          'No pudimos confirmar el cierre. La teleconsulta puede seguir activa.',
+        ),
+        action: SnackBarAction(
+          label: 'Salir al inicio',
+          textColor: _primary,
+          onPressed: () =>
+              Navigator.of(context).popUntil((route) => route.isFirst),
+        ),
+      ),
+    );
   }
 
   Future<void> _abrirHerramientasClinicas() async {
@@ -175,87 +202,109 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Documentos para esta consulta',
-                style: GoogleFonts.manrope(
-                  color: _textMain,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Herramientas de la consulta',
+                  style: GoogleFonts.manrope(
+                    color: _textMain,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                widget.pacienteNombre,
-                style: GoogleFonts.manrope(
-                  color: _textMain.withOpacity(0.72),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+                const SizedBox(height: 4),
+                Text(
+                  widget.pacienteNombre,
+                  style: GoogleFonts.manrope(
+                    color: _textMain.withOpacity(0.72),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Todo lo que generes desde aca queda asociado a esta teleconsulta y el paciente lo ve en su perfil de DocYa.',
-                style: GoogleFonts.manrope(
-                  color: _textMain.withOpacity(0.66),
-                  fontSize: 12.8,
-                  height: 1.35,
-                  fontWeight: FontWeight.w600,
+                const SizedBox(height: 8),
+                Text(
+                  'Carga la historia clinica y genera certificados, recetas, ordenes o medicacion sin salir de la teleconsulta.',
+                  style: GoogleFonts.manrope(
+                    color: _textMain.withOpacity(0.66),
+                    fontSize: 12.8,
+                    height: 1.35,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              _toolTile(
-                sheetContext,
-                icon: PhosphorIconsRegular.fileText,
-                title: 'Crear certificado',
-                subtitle: 'Se guarda en el perfil del paciente al emitirlo.',
-                page: CertificadoScreen(
-                  consultaId: widget.consultaId,
-                  medicoId: widget.medicoId,
-                  pacienteUuid: widget.pacienteUuid,
-                  pacienteNombre: widget.pacienteNombre,
+                const SizedBox(height: 16),
+                _toolTile(
+                  sheetContext,
+                  icon: PhosphorIconsRegular.book,
+                  title: 'Historia clinica',
+                  subtitle: 'Carga motivo, diagnostico, signos y examen.',
+                  page: HistoriaClinicaScreen(
+                    consultaId: widget.consultaId,
+                    medicoId: widget.medicoId,
+                    pacienteUuid: widget.pacienteUuid,
+                  ),
                 ),
-              ),
-              _toolTile(
-                sheetContext,
-                icon: PhosphorIconsRegular.pill,
-                title: 'Crear receta',
-                subtitle: 'El paciente la recibe en Recetas y certificados.',
-                page: RecetaScreen(
-                  consultaId: widget.consultaId,
-                  medicoId: widget.medicoId,
-                  pacienteUuid: widget.pacienteUuid,
-                  pacienteNombre: widget.pacienteNombre,
+                _toolTile(
+                  sheetContext,
+                  icon: PhosphorIconsRegular.fileText,
+                  title: 'Crear certificado',
+                  subtitle: 'Se guarda en el perfil del paciente al emitirlo.',
+                  page: CertificadoScreen(
+                    consultaId: widget.consultaId,
+                    medicoId: widget.medicoId,
+                    pacienteUuid: widget.pacienteUuid,
+                    pacienteNombre: widget.pacienteNombre,
+                  ),
                 ),
-              ),
-              _toolTile(
-                sheetContext,
-                icon: PhosphorIconsRegular.firstAidKit,
-                title: 'Cargar medicación',
-                subtitle: 'Se agrega al pastillero del paciente.',
-                page: MedicacionPlanScreen(
-                  consultaId: widget.consultaId,
-                  medicoId: widget.medicoId,
-                  pacienteUuid: widget.pacienteUuid,
-                  pacienteNombre: widget.pacienteNombre,
+                _toolTile(
+                  sheetContext,
+                  icon: PhosphorIconsRegular.pill,
+                  title: 'Crear receta',
+                  subtitle: 'El paciente la recibe en Recetas y certificados.',
+                  page: RecetaScreen(
+                    consultaId: widget.consultaId,
+                    medicoId: widget.medicoId,
+                    pacienteUuid: widget.pacienteUuid,
+                    pacienteNombre: widget.pacienteNombre,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                'No hace falta enviarlo por fuera: DocYa lo deja disponible automaticamente.',
-                style: GoogleFonts.manrope(
-                  color: _textMain.withOpacity(0.48),
-                  fontSize: 12,
-                  height: 1.35,
-                  fontWeight: FontWeight.w600,
+                _toolTile(
+                  sheetContext,
+                  icon: PhosphorIconsRegular.clipboardText,
+                  title: 'Crear orden medica',
+                  subtitle: 'Genera una orden desde el recetario digital.',
+                  page: _OrdenDesdeTeleconsultaScreen(
+                    pacienteUuid: widget.pacienteUuid,
+                  ),
                 ),
-              ),
-            ],
+                _toolTile(
+                  sheetContext,
+                  icon: PhosphorIconsRegular.firstAidKit,
+                  title: 'Cargar medicación',
+                  subtitle: 'Se agrega al pastillero del paciente.',
+                  page: MedicacionPlanScreen(
+                    consultaId: widget.consultaId,
+                    medicoId: widget.medicoId,
+                    pacienteUuid: widget.pacienteUuid,
+                    pacienteNombre: widget.pacienteNombre,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'No hace falta enviarlo por fuera: DocYa lo deja disponible automaticamente.',
+                  style: GoogleFonts.manrope(
+                    color: _textMain.withOpacity(0.48),
+                    fontSize: 12,
+                    height: 1.35,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -278,9 +327,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
           borderRadius: BorderRadius.circular(18),
           onTap: () {
             Navigator.of(sheetContext).pop();
-            Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => page),
-            );
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
           },
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -433,8 +480,10 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                   bottom: 18,
                   child: ElevatedButton.icon(
                     onPressed: _finalizar,
-                    icon:
-                        const Icon(PhosphorIconsRegular.checkCircle, size: 19),
+                    icon: const Icon(
+                      PhosphorIconsRegular.checkCircle,
+                      size: 19,
+                    ),
                     label: Text(
                       'Finalizar',
                       style: GoogleFonts.manrope(
@@ -485,6 +534,134 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _OrdenDesdeTeleconsultaScreen extends StatefulWidget {
+  final String pacienteUuid;
+
+  const _OrdenDesdeTeleconsultaScreen({required this.pacienteUuid});
+
+  @override
+  State<_OrdenDesdeTeleconsultaScreen> createState() =>
+      _OrdenDesdeTeleconsultaScreenState();
+}
+
+class _OrdenDesdeTeleconsultaScreenState
+    extends State<_OrdenDesdeTeleconsultaScreen> {
+  late final Future<RecetarioPaciente> _pacienteFuture;
+
+  static const Color _primary = Color(0xFF25D7C8);
+  static const Color _bgBase = Color(0xFF06161D);
+  static const Color _textMain = Color(0xFFE5F6F8);
+
+  @override
+  void initState() {
+    super.initState();
+    _pacienteFuture = _cargarPaciente();
+  }
+
+  Future<RecetarioPaciente> _cargarPaciente() async {
+    final service = RecetarioService.instance;
+    final perfil = await service.getPacienteDesdeConsulta(widget.pacienteUuid);
+    final pacienteId = await service.ensurePacienteDesdeConsulta(
+      widget.pacienteUuid,
+    );
+
+    return RecetarioPaciente(
+      id: pacienteId,
+      nombre: perfil.nombre,
+      apellido: perfil.apellido,
+      tipoDocumento: perfil.tipoDocumento,
+      nroDocumento: perfil.nroDocumento,
+      sexo: perfil.sexo,
+      fechaNacimiento: perfil.fechaNacimiento,
+      telefono: perfil.telefono,
+      email: perfil.email,
+      obraSocial: perfil.obraSocial,
+      plan: perfil.plan,
+      nroCredencial: perfil.nroCredencial,
+      pacienteUuid: perfil.pacienteUuid,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<RecetarioPaciente>(
+      future: _pacienteFuture,
+      builder: (context, snapshot) {
+        if (snapshot.hasData) {
+          return RecetarioOrdenScreen(paciente: snapshot.data!);
+        }
+
+        final error = snapshot.error;
+        return Scaffold(
+          backgroundColor: _bgBase,
+          appBar: AppBar(
+            title: Text(
+              'Orden medica',
+              style: GoogleFonts.manrope(fontWeight: FontWeight.w800),
+            ),
+            centerTitle: true,
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            foregroundColor: _textMain,
+          ),
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: error == null
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const CircularProgressIndicator(color: _primary),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Cargando datos del paciente...',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.manrope(
+                            color: _textMain,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          PhosphorIconsRegular.warningCircle,
+                          color: Color(0xFFf87171),
+                          size: 36,
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          'No se pudo preparar la orden medica',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.manrope(
+                            color: _textMain,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          error.toString().replaceFirst('Exception: ', ''),
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.manrope(
+                            color: _textMain.withValues(alpha: 0.68),
+                            fontSize: 13,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
