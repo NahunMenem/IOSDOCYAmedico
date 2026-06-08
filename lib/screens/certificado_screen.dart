@@ -78,6 +78,12 @@ const List<_CertTemplate> _templates = [
         kind: _CertFieldKind.date,
       ),
       _CertFieldSchema(
+        key: 'tratamiento_indicacion',
+        label: 'Tratamiento e indicacion de reposo laboral',
+        hint: 'Ej: Reposo laboral, tratamiento indicado y control evolutivo',
+        maxLines: 4,
+      ),
+      _CertFieldSchema(
         key: 'presentar_ante',
         label: 'Presentar ante',
         hint: 'Ej: Recursos Humanos de la empresa',
@@ -182,10 +188,9 @@ const List<_CertTemplate> _templates = [
         kind: _CertFieldKind.date,
       ),
       _CertFieldSchema(
-        key: 'indicaciones_adicionales',
-        label: 'Indicaciones adicionales',
-        hint: 'Ej: Hidratacion, control si persisten sintomas',
-        required: false,
+        key: 'tratamiento_indicacion',
+        label: 'Tratamiento e indicacion de reposo',
+        hint: 'Ej: Reposo, tratamiento indicado, signos de alarma y control',
         maxLines: 4,
       ),
     ],

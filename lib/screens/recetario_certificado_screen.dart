@@ -61,6 +61,7 @@ const _templates = <_CertTemplate>[
       _CertField(key: 'dias_indicados', label: 'Días indicados', placeholder: '3', type: _CertFieldType.number, required: true),
       _CertField(key: 'fecha_inicio', label: 'Fecha inicio', placeholder: 'YYYY-MM-DD', type: _CertFieldType.date, required: true),
       _CertField(key: 'fecha_fin', label: 'Fecha fin', placeholder: 'YYYY-MM-DD', type: _CertFieldType.date, required: true),
+      _CertField(key: 'tratamiento_indicacion', label: 'Tratamiento e indicacion de reposo laboral', placeholder: 'Reposo laboral indicado, tratamiento y aclaraciones clinicas', type: _CertFieldType.textarea, required: true),
     ],
   ),
   _CertTemplate(
@@ -103,7 +104,7 @@ const _templates = <_CertTemplate>[
       _CertField(key: 'dias_indicados', label: 'Días indicados', placeholder: '4', type: _CertFieldType.number, required: true),
       _CertField(key: 'fecha_inicio', label: 'Fecha inicio', placeholder: 'YYYY-MM-DD', type: _CertFieldType.date, required: true),
       _CertField(key: 'fecha_fin', label: 'Fecha fin', placeholder: 'YYYY-MM-DD', type: _CertFieldType.date, required: true),
-      _CertField(key: 'indicaciones_adicionales', label: 'Indicaciones adicionales', placeholder: 'Hidratación, control, medicación...', type: _CertFieldType.textarea),
+      _CertField(key: 'tratamiento_indicacion', label: 'Tratamiento e indicacion de reposo', placeholder: 'Reposo, tratamiento indicado, signos de alarma y control', type: _CertFieldType.textarea, required: true),
     ],
   ),
 ];
