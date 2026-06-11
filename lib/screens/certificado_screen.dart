@@ -129,15 +129,15 @@ const List<_CertTemplate> _templates = [
   ),
   _CertTemplate(
     id: 'constancia_asistencia',
-    title: 'Constancia de asistencia',
-    subtitle: 'Acredita que el paciente concurriÃ³ a consulta.',
+    title: 'Constancia de atención',
+    subtitle: 'Acredita que el paciente fue atendido en consulta.',
     blurb: 'Sin exponer mas informacion clinica de la necesaria.',
     icon: PhosphorIconsRegular.checkCircle,
     requiresDiagnosis: false,
     fields: [
       _CertFieldSchema(
         key: 'fecha_asistencia',
-        label: 'Fecha de asistencia',
+        label: 'Fecha de atención',
         hint: 'AAAA-MM-DD',
         kind: _CertFieldKind.date,
       ),

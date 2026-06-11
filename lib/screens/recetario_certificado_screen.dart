@@ -81,12 +81,12 @@ const _templates = <_CertTemplate>[
   ),
   _CertTemplate(
     id: 'constancia_asistencia',
-    label: 'Constancia de asistencia',
-    desc: 'Acredita concurrencia a consulta sin exponer datos clínicos',
+    label: 'Constancia de atención',
+    desc: 'Acredita atención médica sin exponer datos clínicos',
     icon: PhosphorIconsRegular.stethoscope,
     accent: Color(0xFF22C55E),
     fields: [
-      _CertField(key: 'fecha_asistencia', label: 'Fecha de asistencia', placeholder: 'YYYY-MM-DD', type: _CertFieldType.date, required: true),
+      _CertField(key: 'fecha_asistencia', label: 'Fecha de atención', placeholder: 'YYYY-MM-DD', type: _CertFieldType.date, required: true),
       _CertField(key: 'hora_asistencia', label: 'Hora', placeholder: 'HH:MM', type: _CertFieldType.time, required: true),
       _CertField(key: 'duracion_minutos', label: 'Duración en minutos', placeholder: '30', type: _CertFieldType.number, required: true),
       _CertField(key: 'motivo_consulta', label: 'Motivo de consulta', placeholder: 'Control clínico / seguimiento / síntomas', required: true),
