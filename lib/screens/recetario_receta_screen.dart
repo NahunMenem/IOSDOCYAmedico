@@ -49,13 +49,17 @@ class _RecetarioRecetaScreenState extends State<RecetarioRecetaScreen> {
   final _indicacionesCtrl = TextEditingController();
   final _cantidadCtrl = TextEditingController(text: '1');
   final _medFocus = FocusNode();
+  final _diagnosticoFocus = FocusNode();
 
   final List<Map<String, String>> _medicamentos = [];
   final List<RecetarioMedicamento> _sugerencias = [];
+  final List<RecetarioDiagnostico> _diagnosticos = [];
   Timer? _debounce;
+  Timer? _diagnosticoDebounce;
 
   bool _saving = false;
   bool _searching = false;
+  bool _searchingDiagnosticos = false;
   RecetarioMedicamento? _selected;
 
   @override
@@ -69,6 +73,7 @@ class _RecetarioRecetaScreenState extends State<RecetarioRecetaScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _diagnosticoDebounce?.cancel();
     _diagnosticoCtrl.dispose();
     _obraCtrl.dispose();
     _planCtrl.dispose();
@@ -77,6 +82,7 @@ class _RecetarioRecetaScreenState extends State<RecetarioRecetaScreen> {
     _indicacionesCtrl.dispose();
     _cantidadCtrl.dispose();
     _medFocus.dispose();
+    _diagnosticoFocus.dispose();
     super.dispose();
   }
 
@@ -123,9 +129,53 @@ class _RecetarioRecetaScreenState extends State<RecetarioRecetaScreen> {
     _medFocus.unfocus();
   }
 
+  void _searchDiagnostico(String value) {
+    _diagnosticoDebounce?.cancel();
+    final cleaned = value.trim();
+    if (cleaned.length < 3) {
+      setState(() {
+        _diagnosticos.clear();
+        _searchingDiagnosticos = false;
+      });
+      return;
+    }
+
+    _diagnosticoDebounce = Timer(const Duration(milliseconds: 300), () async {
+      if (!mounted) return;
+      setState(() => _searchingDiagnosticos = true);
+      try {
+        final data =
+            await RecetarioService.instance.buscarDiagnosticos(cleaned);
+        if (!mounted || _diagnosticoCtrl.text.trim() != cleaned) return;
+        setState(() {
+          _diagnosticos
+            ..clear()
+            ..addAll(data);
+          _searchingDiagnosticos = false;
+        });
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _searchingDiagnosticos = false);
+        DocYaSnackbar.show(context,
+            title: 'Diagnosticos RCTA',
+            message: e.toString().replaceFirst('Exception: ', ''),
+            type: SnackType.warning);
+      }
+    });
+  }
+
+  void _pickDiagnostico(RecetarioDiagnostico item) {
+    setState(() {
+      _diagnosticoCtrl.text = item.display;
+      _diagnosticos.clear();
+    });
+    _diagnosticoCtrl.selection =
+        TextSelection.collapsed(offset: _diagnosticoCtrl.text.length);
+    _diagnosticoFocus.unfocus();
+  }
+
   void _addMedication() {
-    if (_medCtrl.text.trim().isEmpty ||
-        _indicacionesCtrl.text.trim().isEmpty) {
+    if (_medCtrl.text.trim().isEmpty || _indicacionesCtrl.text.trim().isEmpty) {
       DocYaSnackbar.show(context,
           title: 'Receta',
           message: 'Completa medicamento e indicaciones.',
@@ -136,16 +186,19 @@ class _RecetarioRecetaScreenState extends State<RecetarioRecetaScreen> {
     setState(() {
       _medicamentos.add({
         'nombre': _medCtrl.text.trim(),
-        'nombre_comercial':
-            _selected?.nombreComercial ?? _medCtrl.text.trim(),
+        'nombre_comercial': _selected?.nombreComercial ?? _medCtrl.text.trim(),
         'principio_activo': _selected?.principioActivo ?? '',
         'concentracion': _selected?.concentracion ?? '',
         'presentacion': _selected?.presentacion ?? '',
         'forma_farmaceutica': _selected?.forma ?? '',
         'categoria': _selected?.categoria ?? '',
-        'cantidad': _cantidadCtrl.text.trim().isEmpty
-            ? '1'
-            : _cantidadCtrl.text.trim(),
+        'regNo': _selected?.regNo ?? '',
+        'codigo_alfabeta': _selected?.codigoAlfabeta ?? '',
+        'nombreProducto': _selected?.nombreProducto ?? '',
+        'nombreDroga': _selected?.nombreDroga ?? '',
+        'requiereDuplicado': (_selected?.requiereDuplicado ?? false).toString(),
+        'cantidad':
+            _cantidadCtrl.text.trim().isEmpty ? '1' : _cantidadCtrl.text.trim(),
         'indicaciones': _indicacionesCtrl.text.trim(),
       });
       _medCtrl.clear();
@@ -204,13 +257,12 @@ class _RecetarioRecetaScreenState extends State<RecetarioRecetaScreen> {
   }
 
   Widget _buildScaffold(BuildContext context, bool isDark) {
-    final _kBg      = DocYaColors(isDark).bg;
-    final _kSurface = DocYaColors(isDark).surface;
-    final _kInput   = DocYaColors(isDark).input;
-    final _kTeal    = DocYaColors(isDark).teal;
-    final _kBlue    = DocYaColors(isDark).blue;
-    final _kText    = DocYaColors(isDark).textMain;
-    final _kMuted   = DocYaColors(isDark).textMuted;
+    final _kBg = DocYaColors(isDark).bg;
+    final _kInput = DocYaColors(isDark).input;
+    final _kTeal = DocYaColors(isDark).teal;
+    final _kBlue = DocYaColors(isDark).blue;
+    final _kText = DocYaColors(isDark).textMain;
+    final _kMuted = DocYaColors(isDark).textMuted;
     return Scaffold(
       backgroundColor: _kBg,
       appBar: AppBar(
@@ -241,10 +293,69 @@ class _RecetarioRecetaScreenState extends State<RecetarioRecetaScreen> {
               child: Column(children: [
                 TextField(
                   controller: _diagnosticoCtrl,
+                  focusNode: _diagnosticoFocus,
+                  onChanged: _searchDiagnostico,
                   style: GoogleFonts.manrope(color: _kText),
                   maxLines: 3,
-                  decoration: _inp('Diagnóstico'),
+                  decoration: _inp('Diagnostico').copyWith(
+                    suffixIcon: _searchingDiagnosticos
+                        ? Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: _kTeal),
+                            ),
+                          )
+                        : null,
+                  ),
                 ),
+                if (_diagnosticos.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: _kInput,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: DocYaColors(isDark).border),
+                    ),
+                    child: Column(
+                      children: _diagnosticos.take(5).map((item) {
+                        return InkWell(
+                          onTap: () => _pickDiagnostico(item),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 11),
+                            child: Row(children: [
+                              Icon(PhosphorIconsRegular.stethoscope,
+                                  color: _kTeal, size: 16),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (item.codigo.isNotEmpty)
+                                      Text(item.codigo,
+                                          style: GoogleFonts.manrope(
+                                              color: _kTeal,
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 12)),
+                                    Text(item.descripcion,
+                                        style: GoogleFonts.manrope(
+                                            color: _kText,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 13.5)),
+                                  ],
+                                ),
+                              ),
+                            ]),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Row(children: [
                   Expanded(
@@ -319,10 +430,8 @@ class _RecetarioRecetaScreenState extends State<RecetarioRecetaScreen> {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 14, vertical: 11),
                               child: Row(children: [
-                                Icon(
-                                    PhosphorIconsRegular.pill,
-                                    color: _kBlue,
-                                    size: 16),
+                                Icon(PhosphorIconsRegular.pill,
+                                    color: _kBlue, size: 16),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Column(
@@ -337,8 +446,7 @@ class _RecetarioRecetaScreenState extends State<RecetarioRecetaScreen> {
                                       if (item.principioActivo.isNotEmpty)
                                         Text(item.principioActivo,
                                             style: GoogleFonts.manrope(
-                                                color: _kMuted,
-                                                fontSize: 12)),
+                                                color: _kMuted, fontSize: 12)),
                                     ],
                                   ),
                                 ),
@@ -382,8 +490,7 @@ class _RecetarioRecetaScreenState extends State<RecetarioRecetaScreen> {
                       decoration: BoxDecoration(
                         color: _kBlue.withOpacity(0.10),
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                            color: _kBlue.withOpacity(0.25)),
+                        border: Border.all(color: _kBlue.withOpacity(0.25)),
                       ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -507,9 +614,8 @@ class _PatientHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = DocYaColors(DocYaThemeNotifier.instance.value);
-    final initial = paciente.fullName.isEmpty
-        ? 'P'
-        : paciente.fullName[0].toUpperCase();
+    final initial =
+        paciente.fullName.isEmpty ? 'P' : paciente.fullName[0].toUpperCase();
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -549,7 +655,8 @@ class _PatientHeader extends StatelessWidget {
                       fontWeight: FontWeight.w700)),
               const SizedBox(height: 2),
               Text(paciente.shortDocument,
-                  style: GoogleFonts.manrope(color: t.textMuted, fontSize: 12.5)),
+                  style:
+                      GoogleFonts.manrope(color: t.textMuted, fontSize: 12.5)),
             ],
           ),
         ),
@@ -609,10 +716,7 @@ class _GradientButton extends StatelessWidget {
   final bool busy;
 
   const _GradientButton(
-      {required this.icon,
-      required this.label,
-      this.onTap,
-      this.busy = false});
+      {required this.icon, required this.label, this.onTap, this.busy = false});
 
   @override
   Widget build(BuildContext context) {
@@ -641,8 +745,7 @@ class _GradientButton extends StatelessWidget {
                   width: 16,
                   height: 16,
                   child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Color(0xFF032229)))
+                      strokeWidth: 2, color: Color(0xFF032229)))
             else
               Icon(icon, color: const Color(0xFF032229), size: 17),
             const SizedBox(width: 8),
@@ -657,4 +760,3 @@ class _GradientButton extends StatelessWidget {
     );
   }
 }
-

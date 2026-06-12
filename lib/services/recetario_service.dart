@@ -311,6 +311,9 @@ class RecetarioMedicamento {
   final int id;
   final String nombreComercial;
   final String principioActivo;
+  final String? regNo;
+  final String? nombreProducto;
+  final String? nombreDroga;
   final String? forma;
   final String? concentracion;
   final String? laboratorio;
@@ -319,6 +322,11 @@ class RecetarioMedicamento {
   final String? categoria;
   final List<String> alertas;
   final String? codigoAlfabeta;
+  final bool requiereDuplicado;
+  final bool hiv;
+  final bool psicofarmaco;
+  final bool estupefaciente;
+  final bool ventaControlada;
   final double? pvpPami;
   final double? coberturaPct;
   final double? importeAfiliado;
@@ -327,6 +335,9 @@ class RecetarioMedicamento {
     required this.id,
     required this.nombreComercial,
     required this.principioActivo,
+    this.regNo,
+    this.nombreProducto,
+    this.nombreDroga,
     this.forma,
     this.concentracion,
     this.laboratorio,
@@ -335,6 +346,11 @@ class RecetarioMedicamento {
     this.categoria,
     this.alertas = const [],
     this.codigoAlfabeta,
+    this.requiereDuplicado = false,
+    this.hiv = false,
+    this.psicofarmaco = false,
+    this.estupefaciente = false,
+    this.ventaControlada = false,
     this.pvpPami,
     this.coberturaPct,
     this.importeAfiliado,
@@ -347,10 +363,33 @@ class RecetarioMedicamento {
       return double.tryParse(value.toString().replaceAll(',', '.'));
     }
 
+    final regNo =
+        (json['regNo'] ?? json['codigo_alfabeta'] ?? '').toString().trim();
+    final nombreProducto =
+        (json['nombreProducto'] ?? json['nombre_comercial'] ?? '')
+            .toString()
+            .trim();
+    final nombreDroga =
+        (json['nombreDroga'] ?? json['principio_activo_str'] ?? '')
+            .toString()
+            .trim();
+    final alertas = <String>[
+      if (json['psicofarmaco'] == true) 'Psicofarmaco',
+      if (json['estupefaciente'] == true) 'Estupefaciente',
+      if (json['ventaControlada'] == true) 'Venta controlada',
+      if (json['hiv'] == true) 'HIV',
+      if (json['requiereDuplicado'] == true) 'Requiere duplicado',
+      ...((json['alertas'] as List<dynamic>? ?? const [])
+          .map((item) => item.toString())),
+    ].where((item) => item.trim().isNotEmpty).toList();
+
     return RecetarioMedicamento(
-      id: int.tryParse(json['id'].toString()) ?? 0,
-      nombreComercial: (json['nombre_comercial'] ?? '').toString().trim(),
-      principioActivo: (json['principio_activo_str'] ?? '').toString().trim(),
+      id: int.tryParse((json['id'] ?? regNo).toString()) ?? 0,
+      nombreComercial: nombreProducto,
+      principioActivo: nombreDroga,
+      regNo: regNo.isEmpty ? null : regNo,
+      nombreProducto: nombreProducto.isEmpty ? null : nombreProducto,
+      nombreDroga: nombreDroga.isEmpty ? null : nombreDroga,
       forma: (json['forma'] ?? '').toString().trim().isEmpty
           ? null
           : json['forma'].toString().trim(),
@@ -367,16 +406,43 @@ class RecetarioMedicamento {
       categoria: (json['categoria'] ?? '').toString().trim().isEmpty
           ? null
           : json['categoria'].toString().trim(),
-      alertas: (json['alertas'] as List<dynamic>? ?? const [])
-          .map((item) => item.toString())
-          .where((item) => item.trim().isNotEmpty)
-          .toList(),
+      alertas: alertas,
       codigoAlfabeta: (json['codigo_alfabeta'] ?? '').toString().trim().isEmpty
           ? null
           : json['codigo_alfabeta'].toString().trim(),
+      requiereDuplicado: json['requiereDuplicado'] == true,
+      hiv: json['hiv'] == true,
+      psicofarmaco: json['psicofarmaco'] == true,
+      estupefaciente: json['estupefaciente'] == true,
+      ventaControlada: json['ventaControlada'] == true,
       pvpPami: parseNumber(json['pvp_pami']),
       coberturaPct: parseNumber(json['cobertura_pct']),
       importeAfiliado: parseNumber(json['importe_afiliado']),
+    );
+  }
+}
+
+class RecetarioDiagnostico {
+  final int id;
+  final String codigo;
+  final String descripcion;
+
+  const RecetarioDiagnostico({
+    required this.id,
+    required this.codigo,
+    required this.descripcion,
+  });
+
+  String get display => [codigo, descripcion]
+      .where((part) => part.trim().isNotEmpty)
+      .join(' - ')
+      .trim();
+
+  factory RecetarioDiagnostico.fromJson(Map<String, dynamic> json) {
+    return RecetarioDiagnostico(
+      id: int.tryParse(json['iddiagnostico'].toString()) ?? 0,
+      codigo: (json['coddiagnostico'] ?? '').toString().trim(),
+      descripcion: (json['descdiagnostico'] ?? '').toString().trim(),
     );
   }
 }
@@ -403,6 +469,16 @@ class RecetarioService {
     };
   }
 
+  int? _rctaFinanciadorId(String obraSocial) {
+    final normalized = obraSocial.trim().toLowerCase();
+    if (normalized.contains('osde')) return 28;
+    if (normalized.contains('accord')) return 96;
+    if (normalized.contains('luis pasteur') || normalized.contains('pasteur')) {
+      return 9;
+    }
+    return null;
+  }
+
   Future<String> recetaHtmlUrl(int recetaId) async {
     final token = await _getMedicoToken();
     return _buildHtmlUrlWithToken(
@@ -412,25 +488,63 @@ class RecetarioService {
   Future<List<RecetarioMedicamento>> buscarMedicamentos(String query) async {
     final cleaned = query.trim();
     if (cleaned.length < 2) return const [];
+    final token = await _getMedicoToken();
 
     final response = await http.get(
       Uri.parse(
-        '$API_URL/medicamentos?q=${Uri.encodeQueryComponent(cleaned)}&limit=8',
+        '$API_URL/recetario/rcta/medicamentos?q=${Uri.encodeQueryComponent(cleaned)}',
       ),
+      headers: _headers(token),
     );
     final body = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode != 200) {
       throw Exception(
-        body['detail'] ?? 'No se pudo consultar el vademecum de DocYa.',
+        body['detail'] ?? body['mensaje'] ?? 'No se pudo consultar RCTA.',
       );
     }
 
-    return ((body['resultados'] as List<dynamic>? ?? const [])
+    final responseData = body['response'];
+    final medicamentos = responseData is Map<String, dynamic>
+        ? responseData['medicamentos']
+        : body['medicamentos'];
+
+    return ((medicamentos as List<dynamic>? ?? const [])
         .whereType<Map>()
         .map(
             (item) => item.map((key, value) => MapEntry(key.toString(), value)))
         .map(RecetarioMedicamento.fromJson)
         .where((item) => item.nombreComercial.isNotEmpty)).toList();
+  }
+
+  Future<List<RecetarioDiagnostico>> buscarDiagnosticos(String query) async {
+    final cleaned = query.trim();
+    if (cleaned.length < 3) return const [];
+    final token = await _getMedicoToken();
+
+    final response = await http.get(
+      Uri.parse(
+        '$API_URL/recetario/rcta/diagnosticos?text=${Uri.encodeQueryComponent(cleaned)}',
+      ),
+      headers: _headers(token),
+    );
+    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode != 200) {
+      throw Exception(
+        body['detail'] ?? body['mensaje'] ?? 'No se pudo buscar diagnosticos.',
+      );
+    }
+
+    final responseData = body['response'];
+    final diagnosticos = responseData is Map<String, dynamic>
+        ? responseData['diagnosticos']
+        : body['diagnosticos'];
+
+    return ((diagnosticos as List<dynamic>? ?? const [])
+        .whereType<Map>()
+        .map(
+            (item) => item.map((key, value) => MapEntry(key.toString(), value)))
+        .map(RecetarioDiagnostico.fromJson)
+        .where((item) => item.display.isNotEmpty)).toList();
   }
 
   Future<RecetarioMedicoPerfil> obtenerPerfilMedico(String medicoId) async {
@@ -968,13 +1082,17 @@ class RecetarioService {
         'obra_social': obraSocial.isEmpty ? null : obraSocial,
         'plan': plan.isEmpty ? null : plan,
         'nro_credencial': nroCredencial.isEmpty ? null : nroCredencial,
+        'id_financiador': _rctaFinanciadorId(obraSocial),
         'diagnostico': diagnostico,
         'medicamentos': medicamentos.map((med) {
           return {
             'nombre': med['nombre'],
             'ifa': med['principio_activo'],
-            'nombre_comercial': med['nombre'],
-            'forma_farmaceutica': med['categoria'],
+            'nombre_comercial': med['nombre_comercial'] ?? med['nombre'],
+            'regNo': med['regNo'] ?? med['codigo_alfabeta'],
+            'nombreProducto': med['nombreProducto'] ?? med['nombre_comercial'],
+            'nombreDroga': med['nombreDroga'] ?? med['principio_activo'],
+            'forma_farmaceutica': med['forma_farmaceutica'] ?? med['categoria'],
             'concentracion': med['concentracion'],
             'presentacion': med['presentacion'],
             'cantidad': 1,
@@ -987,6 +1105,18 @@ class RecetarioService {
                 .join(', ')
                 .replaceAll(RegExp(r'\s+'), ' ')
                 .trim(),
+            'posologia': [
+              med['dosis'] ?? '',
+              med['frecuencia'] ?? '',
+              med['duracion'] ?? '',
+            ]
+                .where((item) => item.trim().isNotEmpty)
+                .join(', ')
+                .replaceAll(RegExp(r'\s+'), ' ')
+                .trim(),
+            'permiteSustitucion': 'N',
+            'tratamiento': 0,
+            'forzarDuplicado': med['requiereDuplicado'] == 'true',
           };
         }).toList(),
       }),
@@ -1019,17 +1149,25 @@ class RecetarioService {
         'obra_social': obraSocial.isEmpty ? null : obraSocial,
         'plan': plan.isEmpty ? null : plan,
         'nro_credencial': nroCredencial.isEmpty ? null : nroCredencial,
+        'id_financiador': _rctaFinanciadorId(obraSocial),
         'diagnostico': diagnostico.isEmpty ? null : diagnostico,
         'medicamentos': medicamentos.map((med) {
           return {
             'nombre': med['nombre'],
             'ifa': med['principio_activo'],
             'nombre_comercial': med['nombre_comercial'] ?? med['nombre'],
+            'regNo': med['regNo'] ?? med['codigo_alfabeta'],
+            'nombreProducto': med['nombreProducto'] ?? med['nombre_comercial'],
+            'nombreDroga': med['nombreDroga'] ?? med['principio_activo'],
             'forma_farmaceutica': med['forma_farmaceutica'] ?? med['categoria'],
             'concentracion': med['concentracion'],
             'presentacion': med['presentacion'],
             'cantidad': int.tryParse((med['cantidad'] ?? '1').toString()) ?? 1,
             'indicaciones': (med['indicaciones'] ?? '').trim(),
+            'posologia': (med['indicaciones'] ?? '').trim(),
+            'permiteSustitucion': 'N',
+            'tratamiento': 0,
+            'forzarDuplicado': med['requiereDuplicado'] == 'true',
           };
         }).toList(),
       }),

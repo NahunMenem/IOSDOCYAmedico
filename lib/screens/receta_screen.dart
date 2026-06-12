@@ -38,15 +38,19 @@ class _RecetaScreenState extends State<RecetaScreen> {
   final _frecuenciaCtrl = TextEditingController();
   final _duracionCtrl = TextEditingController();
   final _nombreFocusNode = FocusNode();
+  final _diagnosticoFocusNode = FocusNode();
 
   final List<Map<String, String>> _medicamentos = [];
   final List<RecetarioMedicamento> _sugerenciasMedicamentos = [];
+  final List<RecetarioDiagnostico> _sugerenciasDiagnosticos = [];
   bool _generando = false;
   bool _cargandoPaciente = true;
   bool _buscandoMedicamentos = false;
+  bool _buscandoDiagnosticos = false;
   String _pacienteDetalle = '';
   String _pacienteNombre = '';
   Timer? _busquedaDebounce;
+  Timer? _diagnosticoDebounce;
   RecetarioMedicamento? _medicamentoSeleccionado;
 
   final Color _bgBase = const Color(0xFF04151C);
@@ -81,7 +85,9 @@ class _RecetaScreenState extends State<RecetaScreen> {
     _frecuenciaCtrl.dispose();
     _duracionCtrl.dispose();
     _nombreFocusNode.dispose();
+    _diagnosticoFocusNode.dispose();
     _busquedaDebounce?.cancel();
+    _diagnosticoDebounce?.cancel();
     super.dispose();
   }
 
@@ -186,6 +192,54 @@ class _RecetaScreenState extends State<RecetaScreen> {
     _nombreFocusNode.unfocus();
   }
 
+  void _buscarDiagnosticos(String query) {
+    _diagnosticoDebounce?.cancel();
+    final cleaned = query.trim();
+    if (cleaned.length < 3) {
+      setState(() {
+        _buscandoDiagnosticos = false;
+        _sugerenciasDiagnosticos.clear();
+      });
+      return;
+    }
+
+    _diagnosticoDebounce = Timer(const Duration(milliseconds: 300), () async {
+      if (!mounted) return;
+      setState(() => _buscandoDiagnosticos = true);
+      try {
+        final resultados =
+            await RecetarioService.instance.buscarDiagnosticos(cleaned);
+        if (!mounted || _diagnosticoCtrl.text.trim() != cleaned) return;
+        setState(() {
+          _sugerenciasDiagnosticos
+            ..clear()
+            ..addAll(resultados);
+        });
+      } catch (e) {
+        if (!mounted) return;
+        _showSnack(
+          'Diagnosticos RCTA',
+          e.toString(),
+          SnackType.warning,
+        );
+      } finally {
+        if (mounted) {
+          setState(() => _buscandoDiagnosticos = false);
+        }
+      }
+    });
+  }
+
+  void _seleccionarDiagnostico(RecetarioDiagnostico diagnostico) {
+    setState(() {
+      _diagnosticoCtrl.text = diagnostico.display;
+      _sugerenciasDiagnosticos.clear();
+    });
+    _diagnosticoCtrl.selection =
+        TextSelection.collapsed(offset: _diagnosticoCtrl.text.length);
+    _diagnosticoFocusNode.unfocus();
+  }
+
   void _agregarMedicamento() {
     if (_nombreCtrl.text.isEmpty ||
         _dosisCtrl.text.isEmpty ||
@@ -211,6 +265,13 @@ class _RecetaScreenState extends State<RecetaScreen> {
         'laboratorio': _medicamentoSeleccionado?.laboratorio ?? '',
         'categoria': _medicamentoSeleccionado?.categoria ?? '',
         'codigo_alfabeta': _medicamentoSeleccionado?.codigoAlfabeta ?? '',
+        'regNo': _medicamentoSeleccionado?.regNo ?? '',
+        'nombre_comercial': _medicamentoSeleccionado?.nombreComercial ?? '',
+        'nombreProducto': _medicamentoSeleccionado?.nombreProducto ?? '',
+        'nombreDroga': _medicamentoSeleccionado?.nombreDroga ?? '',
+        'forma_farmaceutica': _medicamentoSeleccionado?.forma ?? '',
+        'requiereDuplicado':
+            (_medicamentoSeleccionado?.requiereDuplicado ?? false).toString(),
         'requiere_receta':
             (_medicamentoSeleccionado?.requiereReceta ?? true).toString(),
         'cobertura_pct':
@@ -363,7 +424,26 @@ class _RecetaScreenState extends State<RecetaScreen> {
                             'Diagnostico',
                             'Ej: Faringitis aguda',
                             maxLines: 3,
+                            focusNode: _diagnosticoFocusNode,
+                            onChanged: _buscarDiagnosticos,
+                            suffixIcon: _buscandoDiagnosticos
+                                ? Padding(
+                                    padding: const EdgeInsets.all(14),
+                                    child: SizedBox(
+                                      height: 18,
+                                      width: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: _primary,
+                                      ),
+                                    ),
+                                  )
+                                : null,
                           ),
+                          if (_sugerenciasDiagnosticos.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            _diagnosticosCard(),
+                          ],
                         ],
                       ),
                     ).animate().fadeIn(duration: 420.ms).slideY(begin: 0.1),
@@ -972,6 +1052,70 @@ class _RecetaScreenState extends State<RecetaScreen> {
                             ],
                           ),
                         ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _diagnosticosCard() {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.04),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withOpacity(0.08)),
+      ),
+      child: Column(
+        children: _sugerenciasDiagnosticos.map((diagnostico) {
+          return InkWell(
+            onTap: () => _seleccionarDiagnostico(diagnostico),
+            borderRadius: BorderRadius.circular(20),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    height: 38,
+                    width: 38,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      color: _primary.withOpacity(0.12),
+                    ),
+                    child: Icon(
+                      PhosphorIconsRegular.stethoscope,
+                      color: _primary,
+                      size: 18,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (diagnostico.codigo.isNotEmpty)
+                          Text(
+                            diagnostico.codigo,
+                            style: GoogleFonts.manrope(
+                              color: _primary,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                            ),
+                          ),
+                        Text(
+                          diagnostico.descripcion,
+                          style: GoogleFonts.manrope(
+                            color: _textMain,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14.2,
+                          ),
+                        ),
                       ],
                     ),
                   ),
