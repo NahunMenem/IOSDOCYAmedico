@@ -35,6 +35,13 @@ Route<dynamic> buildConsultaRoute({
   final direccion = (data["direccion"] ?? "").toString();
   final telefono = (data["paciente_telefono"] ?? "").toString();
   final motivo = (data["motivo"] ?? "").toString();
+  final categoriaConsulta = (data["categoria_consulta"] ?? "").toString();
+  final pacienteMenorNombre = (data["paciente_menor_nombre"] ?? "").toString();
+  final pacienteMenorDni = (data["paciente_menor_dni"] ?? "").toString();
+  final pacienteMenorFechaNacimiento =
+      (data["paciente_menor_fecha_nacimiento"] ?? "").toString();
+  final pacienteMenorSexo = (data["paciente_menor_sexo"] ?? "").toString();
+  final responsableVinculo = (data["responsable_vinculo"] ?? "").toString();
   final lat = (data["lat"] as num?)?.toDouble() ?? 0;
   final lng = (data["lng"] as num?)?.toDouble() ?? 0;
   final tiempoEstimadoMin = (data["tiempo_estimado_min"] as num?)?.toInt();
@@ -50,6 +57,12 @@ Route<dynamic> buildConsultaRoute({
           direccion: direccion,
           telefono: telefono,
           motivo: motivo,
+          categoriaConsulta: categoriaConsulta,
+          pacienteMenorNombre: pacienteMenorNombre,
+          pacienteMenorDni: pacienteMenorDni,
+          pacienteMenorFechaNacimiento: pacienteMenorFechaNacimiento,
+          pacienteMenorSexo: pacienteMenorSexo,
+          responsableVinculo: responsableVinculo,
           lat: lat,
           lng: lng,
           tiempoEstimadoMin: tiempoEstimadoMin,
@@ -63,6 +76,12 @@ Route<dynamic> buildConsultaRoute({
           direccion: direccion,
           telefono: telefono,
           motivo: motivo,
+          categoriaConsulta: categoriaConsulta,
+          pacienteMenorNombre: pacienteMenorNombre,
+          pacienteMenorDni: pacienteMenorDni,
+          pacienteMenorFechaNacimiento: pacienteMenorFechaNacimiento,
+          pacienteMenorSexo: pacienteMenorSexo,
+          responsableVinculo: responsableVinculo,
           lat: lat,
           lng: lng,
           consultaIniciadaInicial:

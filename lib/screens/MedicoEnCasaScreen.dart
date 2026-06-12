@@ -72,6 +72,12 @@ class MedicoEnCasaScreen extends StatefulWidget {
   final String direccion;
   final String motivo;
   final String telefono;
+  final String categoriaConsulta;
+  final String pacienteMenorNombre;
+  final String pacienteMenorDni;
+  final String pacienteMenorFechaNacimiento;
+  final String pacienteMenorSexo;
+  final String responsableVinculo;
   final double lat;
   final double lng;
   final UbicacionMedicoManager? ubicacionManager;
@@ -88,6 +94,12 @@ class MedicoEnCasaScreen extends StatefulWidget {
     required this.direccion,
     required this.motivo,
     required this.telefono,
+    this.categoriaConsulta = '',
+    this.pacienteMenorNombre = '',
+    this.pacienteMenorDni = '',
+    this.pacienteMenorFechaNacimiento = '',
+    this.pacienteMenorSexo = '',
+    this.responsableVinculo = '',
     required this.lat,
     required this.lng,
     this.ubicacionManager,
@@ -115,6 +127,26 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
   bool get _esMedico {
     final tipo = widget.tipo.toLowerCase().trim();
     return tipo.contains("med") || tipo.contains("doctor") || tipo == "dr";
+  }
+
+  bool get _esPediatrica =>
+      widget.categoriaConsulta == 'pediatria' &&
+      widget.pacienteMenorNombre.trim().isNotEmpty;
+
+  String get _pacienteAtendido =>
+      _esPediatrica ? widget.pacienteMenorNombre : widget.pacienteNombre;
+
+  String get _detallePacienteAtendido {
+    if (!_esPediatrica) return '';
+    final partes = [
+      if (widget.pacienteMenorDni.trim().isNotEmpty)
+        'DNI ${widget.pacienteMenorDni}',
+      if (widget.pacienteMenorFechaNacimiento.trim().isNotEmpty)
+        'Nac. ${widget.pacienteMenorFechaNacimiento}',
+      if (widget.pacienteMenorSexo.trim().isNotEmpty)
+        'Sexo ${widget.pacienteMenorSexo}',
+    ];
+    return partes.join(' - ');
   }
 
   // Paleta de Colores Clinical Etherealism
@@ -155,7 +187,7 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
             consultaId: widget.consultaId,
             medicoId: widget.medicoId,
             pacienteUuid: widget.pacienteUuid,
-            pacienteNombre: widget.pacienteNombre,
+            pacienteNombre: _pacienteAtendido,
           ),
         ),
       );
@@ -173,7 +205,7 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
             consultaId: widget.consultaId,
             medicoId: widget.medicoId,
             pacienteUuid: widget.pacienteUuid,
-            pacienteNombre: widget.pacienteNombre,
+            pacienteNombre: _pacienteAtendido,
           ),
         ),
       );
@@ -191,7 +223,7 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
             consultaId: widget.consultaId,
             medicoId: widget.medicoId,
             pacienteUuid: widget.pacienteUuid,
-            pacienteNombre: widget.pacienteNombre,
+            pacienteNombre: _pacienteAtendido,
           ),
         ),
       );
@@ -210,6 +242,11 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
           consultaId: widget.consultaId,
           medicoId: widget.medicoId,
           pacienteUuid: widget.pacienteUuid,
+          pacienteNombreAtendido: _pacienteAtendido,
+          pacienteDetalleAtendido: _detallePacienteAtendido,
+          responsableNombre: widget.pacienteNombre,
+          responsableVinculo: widget.responsableVinculo,
+          esPediatrica: _esPediatrica,
         ),
       ),
     );
@@ -658,7 +695,7 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
                                         ),
                                         const SizedBox(height: 12),
                                         Text(
-                                          widget.pacienteNombre,
+                                          _pacienteAtendido,
                                           style: GoogleFonts.manrope(
                                             color: textMain,
                                             fontWeight: FontWeight.w800,
@@ -666,6 +703,28 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
                                             letterSpacing: -0.5,
                                           ),
                                         ),
+                                        if (_esPediatrica) ...[
+                                          const SizedBox(height: 5),
+                                          Text(
+                                            [
+                                              if (_detallePacienteAtendido
+                                                  .isNotEmpty)
+                                                _detallePacienteAtendido,
+                                              'Responsable: ${widget.pacienteNombre}',
+                                              if (widget.responsableVinculo
+                                                  .trim()
+                                                  .isNotEmpty)
+                                                widget.responsableVinculo,
+                                            ].join(' - '),
+                                            style: GoogleFonts.manrope(
+                                              color:
+                                                  primaryColor.withOpacity(0.9),
+                                              fontSize: 12.5,
+                                              height: 1.35,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
                                         const SizedBox(height: 6),
                                         Text(
                                           !_esMedico

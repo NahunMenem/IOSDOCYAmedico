@@ -27,8 +27,7 @@ class TeleconsultaDetalleScreen extends StatefulWidget {
       _TeleconsultaDetalleScreenState();
 }
 
-class _TeleconsultaDetalleScreenState
-    extends State<TeleconsultaDetalleScreen> {
+class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
   bool _aceptando = false;
   Map<String, dynamic>? _detalle;
 
@@ -45,6 +44,24 @@ class _TeleconsultaDetalleScreenState
 
   Color get _accent =>
       _esDomicilio ? ProPalette.primary : const Color(0xFF818CF8);
+
+  bool _esPediatrica(Map<String, dynamic> data) =>
+      (data['categoria_consulta'] ?? '').toString() == 'pediatria';
+
+  String _menorDetalle(Map<String, dynamic> data) {
+    final partes = [
+      if ((data['paciente_menor_dni'] ?? '').toString().trim().isNotEmpty)
+        'DNI ${data['paciente_menor_dni']}',
+      if ((data['paciente_menor_fecha_nacimiento'] ?? '')
+          .toString()
+          .trim()
+          .isNotEmpty)
+        'Nac. ${data['paciente_menor_fecha_nacimiento']}',
+      if ((data['paciente_menor_sexo'] ?? '').toString().trim().isNotEmpty)
+        'Sexo ${data['paciente_menor_sexo']}',
+    ];
+    return partes.join(' - ');
+  }
 
   Future<void> _aceptar() async {
     setState(() => _aceptando = true);
@@ -65,8 +82,7 @@ class _TeleconsultaDetalleScreenState
 
     if (res.statusCode != 200) {
       final detail = res.body.isNotEmpty
-          ? (jsonDecode(res.body)['detail'] ?? 'No se pudo aceptar')
-              .toString()
+          ? (jsonDecode(res.body)['detail'] ?? 'No se pudo aceptar').toString()
           : 'No se pudo aceptar la consulta';
       DocYaSnackbar.show(
         context,
@@ -107,6 +123,13 @@ class _TeleconsultaDetalleScreenState
           roomUrl: url,
           pacienteUuid: (data['paciente_uuid'] ?? '').toString(),
           pacienteNombre: (data['paciente_nombre'] ?? 'Paciente').toString(),
+          pacienteMenorNombre: (data['paciente_menor_nombre'] ?? '').toString(),
+          pacienteMenorDni: (data['paciente_menor_dni'] ?? '').toString(),
+          pacienteMenorFechaNacimiento:
+              (data['paciente_menor_fecha_nacimiento'] ?? '').toString(),
+          pacienteMenorSexo: (data['paciente_menor_sexo'] ?? '').toString(),
+          responsableVinculo: (data['responsable_vinculo'] ?? '').toString(),
+          categoriaConsulta: (data['categoria_consulta'] ?? '').toString(),
         ),
       ),
     );
@@ -142,8 +165,7 @@ class _TeleconsultaDetalleScreenState
                       decoration: BoxDecoration(
                         color: accent.withOpacity(0.14),
                         borderRadius: BorderRadius.circular(999),
-                        border:
-                            Border.all(color: accent.withOpacity(0.35)),
+                        border: Border.all(color: accent.withOpacity(0.35)),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -195,8 +217,8 @@ class _TeleconsultaDetalleScreenState
                             decoration: BoxDecoration(
                               color: accent.withOpacity(0.14),
                               shape: BoxShape.circle,
-                              border: Border.all(
-                                  color: accent.withOpacity(0.3)),
+                              border:
+                                  Border.all(color: accent.withOpacity(0.3)),
                             ),
                             child: Icon(
                               _esDomicilio
@@ -275,6 +297,69 @@ class _TeleconsultaDetalleScreenState
                       ),
                     ),
                     const SizedBox(height: 14),
+                    if (_esPediatrica(data) &&
+                        (data['paciente_menor_nombre'] ?? '')
+                            .toString()
+                            .trim()
+                            .isNotEmpty) ...[
+                      ProGlassCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(PhosphorIconsRegular.babyCarriage,
+                                    color: accent, size: 16),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'PACIENTE PEDIATRICO',
+                                  style: GoogleFonts.manrope(
+                                    color: accent,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.8,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              (data['paciente_menor_nombre'] ?? '').toString(),
+                              style: GoogleFonts.manrope(
+                                color: ProPalette.textMain,
+                                fontSize: 16,
+                                height: 1.35,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            if (_menorDetalle(data).isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                _menorDetalle(data),
+                                style: GoogleFonts.manrope(
+                                  color: ProPalette.textMuted,
+                                  fontSize: 13,
+                                  height: 1.35,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 6),
+                            Text(
+                              'Responsable: ${data['paciente_nombre'] ?? 'Paciente'}'
+                              '${(data['responsable_vinculo'] ?? '').toString().trim().isEmpty ? '' : ' - ${data['responsable_vinculo']}'}',
+                              style: GoogleFonts.manrope(
+                                color: ProPalette.textMuted,
+                                fontSize: 12.5,
+                                height: 1.35,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     // Info rows
                     ProGlassCard(
                       child: Column(
@@ -285,10 +370,9 @@ class _TeleconsultaDetalleScreenState
                             value: data['necesita_certificado'] == true
                                 ? 'Sí requiere'
                                 : 'No requiere',
-                            valueColor:
-                                data['necesita_certificado'] == true
-                                    ? const Color(0xFFF59E0B)
-                                    : ProPalette.textMuted,
+                            valueColor: data['necesita_certificado'] == true
+                                ? const Color(0xFFF59E0B)
+                                : ProPalette.textMuted,
                           ),
                           _divider(),
                           _infoRow(
@@ -297,8 +381,7 @@ class _TeleconsultaDetalleScreenState
                             value: _estadoLabel(
                                 (data['estado'] ?? '-').toString()),
                           ),
-                          if (_esDomicilio &&
-                              data['distancia_km'] != null) ...[
+                          if (_esDomicilio && data['distancia_km'] != null) ...[
                             _divider(),
                             _infoRow(
                               icon: PhosphorIconsRegular.car,

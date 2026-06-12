@@ -27,6 +27,12 @@ class ConsultaEnCaminoScreen extends StatefulWidget {
   final String direccion;
   final String motivo;
   final String telefono;
+  final String categoriaConsulta;
+  final String pacienteMenorNombre;
+  final String pacienteMenorDni;
+  final String pacienteMenorFechaNacimiento;
+  final String pacienteMenorSexo;
+  final String responsableVinculo;
   final double lat;
   final double lng;
   final String tipo;
@@ -42,6 +48,12 @@ class ConsultaEnCaminoScreen extends StatefulWidget {
     required this.direccion,
     required this.motivo,
     required this.telefono,
+    this.categoriaConsulta = '',
+    this.pacienteMenorNombre = '',
+    this.pacienteMenorDni = '',
+    this.pacienteMenorFechaNacimiento = '',
+    this.pacienteMenorSexo = '',
+    this.responsableVinculo = '',
     required this.lat,
     required this.lng,
     required this.tipo,
@@ -456,6 +468,12 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
             direccion: widget.direccion,
             telefono: widget.telefono,
             motivo: widget.motivo,
+            categoriaConsulta: widget.categoriaConsulta,
+            pacienteMenorNombre: widget.pacienteMenorNombre,
+            pacienteMenorDni: widget.pacienteMenorDni,
+            pacienteMenorFechaNacimiento: widget.pacienteMenorFechaNacimiento,
+            pacienteMenorSexo: widget.pacienteMenorSexo,
+            responsableVinculo: widget.responsableVinculo,
             lat: widget.lat,
             lng: widget.lng,
             consultaIniciadaInicial: true,

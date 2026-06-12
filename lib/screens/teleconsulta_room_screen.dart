@@ -25,6 +25,12 @@ class TeleconsultaRoomScreen extends StatefulWidget {
   final String roomUrl;
   final String pacienteUuid;
   final String pacienteNombre;
+  final String pacienteMenorNombre;
+  final String pacienteMenorDni;
+  final String pacienteMenorFechaNacimiento;
+  final String pacienteMenorSexo;
+  final String responsableVinculo;
+  final String categoriaConsulta;
 
   const TeleconsultaRoomScreen({
     super.key,
@@ -33,6 +39,12 @@ class TeleconsultaRoomScreen extends StatefulWidget {
     required this.roomUrl,
     required this.pacienteUuid,
     required this.pacienteNombre,
+    this.pacienteMenorNombre = '',
+    this.pacienteMenorDni = '',
+    this.pacienteMenorFechaNacimiento = '',
+    this.pacienteMenorSexo = '',
+    this.responsableVinculo = '',
+    this.categoriaConsulta = '',
   });
 
   @override
@@ -50,6 +62,26 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
   bool _loading = true;
   bool _finalizando = false;
   bool _cerrada = false;
+
+  bool get _esPediatrica =>
+      widget.categoriaConsulta == 'pediatria' &&
+      widget.pacienteMenorNombre.trim().isNotEmpty;
+
+  String get _pacienteAtendido =>
+      _esPediatrica ? widget.pacienteMenorNombre : widget.pacienteNombre;
+
+  String get _detallePacienteAtendido {
+    if (!_esPediatrica) return '';
+    final partes = [
+      if (widget.pacienteMenorDni.trim().isNotEmpty)
+        'DNI ${widget.pacienteMenorDni}',
+      if (widget.pacienteMenorFechaNacimiento.trim().isNotEmpty)
+        'Nac. ${widget.pacienteMenorFechaNacimiento}',
+      if (widget.pacienteMenorSexo.trim().isNotEmpty)
+        'Sexo ${widget.pacienteMenorSexo}',
+    ];
+    return partes.join(' - ');
+  }
 
   @override
   void initState() {
@@ -186,8 +218,9 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
         action: SnackBarAction(
           label: 'Salir al inicio',
           textColor: _primary,
-          onPressed: () =>
-              Navigator.of(context).popUntil((route) => route.isFirst),
+          onPressed: () => Navigator.of(context).popUntil(
+            (route) => route.isFirst,
+          ),
         ),
       ),
     );
@@ -219,13 +252,31 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  widget.pacienteNombre,
+                  _pacienteAtendido,
                   style: GoogleFonts.manrope(
                     color: _textMain.withOpacity(0.72),
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
+                if (_esPediatrica) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    [
+                      if (_detallePacienteAtendido.isNotEmpty)
+                        _detallePacienteAtendido,
+                      'Responsable: ${widget.pacienteNombre}',
+                      if (widget.responsableVinculo.trim().isNotEmpty)
+                        widget.responsableVinculo,
+                    ].join(' - '),
+                    style: GoogleFonts.manrope(
+                      color: _primary.withOpacity(0.9),
+                      fontSize: 12.3,
+                      height: 1.35,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 Text(
                   'Carga la historia clinica y genera certificados, recetas, ordenes o medicacion sin salir de la teleconsulta.',
@@ -246,6 +297,11 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                     consultaId: widget.consultaId,
                     medicoId: widget.medicoId,
                     pacienteUuid: widget.pacienteUuid,
+                    pacienteNombreAtendido: _pacienteAtendido,
+                    pacienteDetalleAtendido: _detallePacienteAtendido,
+                    responsableNombre: widget.pacienteNombre,
+                    responsableVinculo: widget.responsableVinculo,
+                    esPediatrica: _esPediatrica,
                   ),
                 ),
                 _toolTile(
@@ -257,7 +313,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                     consultaId: widget.consultaId,
                     medicoId: widget.medicoId,
                     pacienteUuid: widget.pacienteUuid,
-                    pacienteNombre: widget.pacienteNombre,
+                    pacienteNombre: _pacienteAtendido,
                   ),
                 ),
                 _toolTile(
@@ -269,7 +325,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                     consultaId: widget.consultaId,
                     medicoId: widget.medicoId,
                     pacienteUuid: widget.pacienteUuid,
-                    pacienteNombre: widget.pacienteNombre,
+                    pacienteNombre: _pacienteAtendido,
                   ),
                 ),
                 _toolTile(
@@ -290,7 +346,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                     consultaId: widget.consultaId,
                     medicoId: widget.medicoId,
                     pacienteUuid: widget.pacienteUuid,
-                    pacienteNombre: widget.pacienteNombre,
+                    pacienteNombre: _pacienteAtendido,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -541,7 +597,9 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
 class _OrdenDesdeTeleconsultaScreen extends StatefulWidget {
   final String pacienteUuid;
 
-  const _OrdenDesdeTeleconsultaScreen({required this.pacienteUuid});
+  const _OrdenDesdeTeleconsultaScreen({
+    required this.pacienteUuid,
+  });
 
   @override
   State<_OrdenDesdeTeleconsultaScreen> createState() =>
@@ -565,9 +623,8 @@ class _OrdenDesdeTeleconsultaScreenState
   Future<RecetarioPaciente> _cargarPaciente() async {
     final service = RecetarioService.instance;
     final perfil = await service.getPacienteDesdeConsulta(widget.pacienteUuid);
-    final pacienteId = await service.ensurePacienteDesdeConsulta(
-      widget.pacienteUuid,
-    );
+    final pacienteId =
+        await service.ensurePacienteDesdeConsulta(widget.pacienteUuid);
 
     return RecetarioPaciente(
       id: pacienteId,

@@ -13,12 +13,22 @@ class HistoriaClinicaScreen extends StatefulWidget {
   final int consultaId;
   final int medicoId;
   final String pacienteUuid;
+  final String pacienteNombreAtendido;
+  final String pacienteDetalleAtendido;
+  final String responsableNombre;
+  final String responsableVinculo;
+  final bool esPediatrica;
 
   const HistoriaClinicaScreen({
     super.key,
     required this.consultaId,
     required this.medicoId,
     required this.pacienteUuid,
+    this.pacienteNombreAtendido = '',
+    this.pacienteDetalleAtendido = '',
+    this.responsableNombre = '',
+    this.responsableVinculo = '',
+    this.esPediatrica = false,
   });
 
   @override
@@ -84,6 +94,11 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
       return;
     }
 
+    final pacienteAtendido = widget.pacienteNombreAtendido.trim();
+    final pacienteDetalle = widget.pacienteDetalleAtendido.trim();
+    final responsableNombre = widget.responsableNombre.trim();
+    final responsableVinculo = widget.responsableVinculo.trim();
+
     setState(() => _guardando = true);
     try {
       final resp = await http.post(
@@ -106,6 +121,16 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
             'snc': _sncCtrl.text.trim(),
             'observacion': _observacionCtrl.text.trim(),
             'diagnostico': _diagnosticoCtrl.text.trim(),
+            if (widget.esPediatrica && pacienteAtendido.isNotEmpty)
+              'paciente_atendido': {
+                'tipo': 'pediatrico',
+                'nombre': pacienteAtendido,
+                if (pacienteDetalle.isNotEmpty) 'detalle': pacienteDetalle,
+                if (responsableNombre.isNotEmpty)
+                  'responsable': responsableNombre,
+                if (responsableVinculo.isNotEmpty)
+                  'vinculo_responsable': responsableVinculo,
+              },
           }),
         }),
       );
@@ -179,6 +204,27 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
                           .animate()
                           .fadeIn(duration: 320.ms)
                           .slideY(begin: 0.08),
+                      if (widget.esPediatrica &&
+                          widget.pacienteNombreAtendido.trim().isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        _glassCard(
+                          child: _sectionHeader(
+                            icon: PhosphorIconsRegular.babyCarriage,
+                            eyebrow: 'Paciente pediatrico',
+                            title: widget.pacienteNombreAtendido,
+                            subtitle: [
+                              if (widget.pacienteDetalleAtendido
+                                  .trim()
+                                  .isNotEmpty)
+                                widget.pacienteDetalleAtendido.trim(),
+                              if (widget.responsableNombre.trim().isNotEmpty)
+                                'Responsable: ${widget.responsableNombre.trim()}',
+                              if (widget.responsableVinculo.trim().isNotEmpty)
+                                widget.responsableVinculo.trim(),
+                            ].join(' - '),
+                          ),
+                        ).animate().fadeIn(duration: 360.ms),
+                      ],
                       const SizedBox(height: 18),
                       _glassCard(
                         child: Column(
