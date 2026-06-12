@@ -42,6 +42,7 @@ class _HomeMenuState extends State<HomeMenu> {
     'imagenes-modal/5-pro.png',
     'imagenes-modal/6-pro.png',
     'imagenes-modal/7-pro.png',
+    'imagenes-modal/8-pro.png',
   ];
 
   bool get _esMedico {
