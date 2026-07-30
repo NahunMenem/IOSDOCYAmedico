@@ -12,13 +12,16 @@ import 'package:google_maps_flutter_android/google_maps_flutter_android.dart';
 import 'package:google_maps_flutter_platform_interface/google_maps_flutter_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'services/active_consultation_service.dart';
 import 'services/background_service.dart';
+import 'services/consulta_navigation.dart';
 import 'utils/local_notifications.dart';
 
 import 'package:docya_pro/theme/docya_theme.dart';
 import 'screens/splash_pro.dart';
 import 'screens/chat_medico_screen.dart';
 import 'screens/teleconsultas_pendientes_screen.dart';
+import 'widgets/active_consultation_bar.dart';
 import 'widgets/consulta_entrante_modal.dart';
 
 // Navegación global
@@ -104,10 +107,58 @@ Future<void> main() async {
 }
 
 // ==========================================================
+// RECUPERACIÓN GLOBAL DE CONSULTA ACTIVA (DOMICILIO + TELECONSULTA)
+// ==========================================================
+// Punto único que consulta ActiveConsultationService.instance. Se llama
+// desde el arranque de la app, al volver de background y al abrir el Home
+// — así el profesional detecta solo una consulta ya asignada/en curso sin
+// esperar un push nuevo y sin volver a aceptarla.
+Future<void> recuperarConsultaActivaGlobalPro() async {
+  final prefs = await SharedPreferences.getInstance();
+  final medicoId = prefs.getString('medico_id') ?? '';
+  if (medicoId.isEmpty) return;
+  await ActiveConsultationService.instance.refrescar(medicoId);
+}
+
+Future<void> reingresarConsultaActivaPro(ActiveConsultationInfo info) async {
+  final navigator = navigatorKey.currentState;
+  if (navigator == null) return;
+  final prefs = await SharedPreferences.getInstance();
+  final medicoId = prefs.getString('medico_id') ?? '';
+  if (medicoId.isEmpty) return;
+  navigator.push(buildActiveConsultationRoute(info, medicoId: medicoId));
+}
+
+// ==========================================================
 // APP
 // ==========================================================
-class DocYaApp extends StatelessWidget {
+class DocYaApp extends StatefulWidget {
   const DocYaApp({super.key});
+
+  @override
+  State<DocYaApp> createState() => _DocYaAppState();
+}
+
+class _DocYaAppState extends State<DocYaApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    recuperarConsultaActivaGlobalPro();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      recuperarConsultaActivaGlobalPro();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -119,6 +170,22 @@ class DocYaApp extends StatelessWidget {
       darkTheme: DocYaTheme.dark,
       themeMode: ThemeMode.dark,
       home: const SplashPro(),
+      // Barra global "consulta activa": vive por encima de cualquier
+      // pantalla, alimentada por ActiveConsultationService. No depende de
+      // que ninguna pantalla en particular la monte.
+      builder: (context, child) {
+        return Stack(
+          children: [
+            if (child != null) child,
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: ActiveConsultationBar(onTap: reingresarConsultaActivaPro),
+            ),
+          ],
+        );
+      },
     );
   }
 }

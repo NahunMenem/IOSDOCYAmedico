@@ -3,6 +3,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../screens/MedicoEnCasaScreen.dart';
 import '../screens/consulta_en_camino_screen.dart';
+import '../screens/teleconsulta_room_screen.dart';
+import 'active_consultation_service.dart';
 
 String _normalizarTipoProfesional(Map<String, dynamic> data) {
   final raw = (data["profesional_tipo"] ??
@@ -93,4 +95,54 @@ Route<dynamic> buildConsultaRoute({
         );
 
   return MaterialPageRoute(builder: (_) => widget);
+}
+
+/// Punto único de reconexión para el profesional, alimentado por
+/// [ActiveConsultationService]. Decide si la consulta activa es
+/// teleconsulta (entra directo a la sala, sin volver a aceptar nada) o
+/// domicilio (reutiliza [buildConsultaRoute], la misma lógica que ya usa
+/// el manejo de push notifications, para no duplicarla).
+Route<dynamic> buildActiveConsultationRoute(
+  ActiveConsultationInfo info, {
+  required String medicoId,
+}) {
+  if (info.esTeleconsulta) {
+    return MaterialPageRoute(
+      builder: (_) => TeleconsultaRoomScreen(
+        consultaId: info.consultaId,
+        medicoId: int.tryParse(medicoId) ?? 0,
+        roomUrl: info.videoUrl ?? '',
+        pacienteUuid: info.pacienteUuid,
+        pacienteNombre: info.pacienteNombre,
+        pacienteMenorNombre: info.pacienteMenorNombre,
+        pacienteMenorDni: info.pacienteMenorDni,
+        pacienteMenorFechaNacimiento: info.pacienteMenorFechaNacimiento,
+        pacienteMenorSexo: info.pacienteMenorSexo,
+        responsableVinculo: info.responsableVinculo,
+        categoriaConsulta: info.categoriaConsulta,
+      ),
+    );
+  }
+
+  return buildConsultaRoute(
+    data: {
+      'id': info.consultaId,
+      'estado': info.estado,
+      'profesional_tipo': info.tipo,
+      'paciente_uuid': info.pacienteUuid,
+      'paciente_nombre': info.pacienteNombre,
+      'paciente_telefono': info.pacienteTelefono,
+      'direccion': info.direccion,
+      'motivo': info.motivo,
+      'categoria_consulta': info.categoriaConsulta,
+      'paciente_menor_nombre': info.pacienteMenorNombre,
+      'paciente_menor_dni': info.pacienteMenorDni,
+      'paciente_menor_fecha_nacimiento': info.pacienteMenorFechaNacimiento,
+      'paciente_menor_sexo': info.pacienteMenorSexo,
+      'responsable_vinculo': info.responsableVinculo,
+      'lat': info.lat,
+      'lng': info.lng,
+    },
+    profesionalId: medicoId,
+  );
 }

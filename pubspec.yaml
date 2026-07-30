@@ -2,7 +2,7 @@ name: docya_pro
 description: Aplicación para médicos de DocYa Pro
 publish_to: 'none'
 
-version: 1.2.6+16
+version: 1.2.8+18
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
