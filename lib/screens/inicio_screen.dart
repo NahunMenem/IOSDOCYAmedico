@@ -15,9 +15,11 @@ import 'package:http/http.dart' as http;
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 import 'package:flutter_animate/flutter_animate.dart';
+import '../services/active_consultation_service.dart';
 import '../services/background_service.dart';
 import '../services/consulta_navigation.dart';
 import '../globals.dart';
+import '../widgets/active_consultation_home_card.dart';
 import '../widgets/docya_snackbar.dart';
 import '../widgets/recordatorio_elementos_medico.dart';
 
@@ -138,6 +140,11 @@ class _InicioScreenState extends State<InicioScreen>
     });
   }
 
+  /// Detecta sola una consulta ya asignada/en curso (domicilio O
+  /// teleconsulta) sin esperar un push nuevo y sin volver a aceptar nada.
+  /// Antes esto solo cubría domicilio (vía /consultas/asignadas); ahora
+  /// delega en ActiveConsultationService, que unifica ambos circuitos con
+  /// un solo llamado al backend.
   Future<void> _restaurarConsultaActivaSiExiste() async {
     if (!mounted || _restaurandoConsulta) return;
 
@@ -148,50 +155,24 @@ class _InicioScreenState extends State<InicioScreen>
       final prefs = await SharedPreferences.getInstance();
       final medicoId = prefs.getString("medico_id") ?? widget.userId;
 
-      final res = await http.get(
-        Uri.parse("$API_URL/consultas/asignadas/$medicoId"),
-      );
-
-      if (res.statusCode != 200 || !mounted) return;
-
-      final body = jsonDecode(res.body);
-      final data = body["consulta"] ?? body;
-      if (data == null || data["id"] == null) {
-        debugPrint(
-            "🔎 InicioScreen: sin consulta activa para medico=$medicoId");
+      await ActiveConsultationService.instance.refrescar(medicoId);
+      final info = ActiveConsultationService.instance.current;
+      if (info == null) {
+        debugPrint("🔎 InicioScreen: sin consulta activa para medico=$medicoId");
         return;
       }
 
-      final estado = (data["estado"] ?? "").toString();
       debugPrint(
-          "🔎 InicioScreen: consulta activa id=${data["id"]} estado=$estado");
-      if (estado == "pendiente") {
-        debugPrint(
-          "⏳ InicioScreen: consulta pendiente detectada, el modal queda a cargo del push/WS",
-        );
-        return;
-      }
+          "🔎 InicioScreen: consulta activa id=${info.consultaId} estado=${info.estado}");
 
-      if (!{
-        "aceptada",
-        "en_camino",
-        "en_domicilio",
-        "en_curso",
-      }.contains(estado)) {
-        debugPrint("🔎 InicioScreen: estado no navegable=$estado");
-        return;
-      }
-
-      await prefs.setString("consulta_activa_id", data["id"].toString());
-      debugPrint("💾 InicioScreen: consulta_activa_id=${data["id"]} guardado");
+      await prefs.setString("consulta_activa_id", info.consultaId.toString());
+      debugPrint(
+          "💾 InicioScreen: consulta_activa_id=${info.consultaId} guardado");
 
       if (!mounted) return;
       debugPrint("🧭 InicioScreen: navegando a pantalla de consulta activa");
       Navigator.of(context).push(
-        buildConsultaRoute(
-          data: data,
-          profesionalId: medicoId,
-        ),
+        buildActiveConsultationRoute(info, medicoId: medicoId),
       );
     } catch (e) {
       debugPrint("Error restaurando consulta activa desde home: $e");
@@ -712,6 +693,16 @@ class _InicioScreenState extends State<InicioScreen>
             right: 20,
             child: Column(
               children: [
+                ActiveConsultationHomeCard(
+                  onReingresar: (info) async {
+                    final prefs = await SharedPreferences.getInstance();
+                    final medicoId = prefs.getString("medico_id") ?? widget.userId;
+                    if (!mounted) return;
+                    Navigator.of(context).push(
+                      buildActiveConsultationRoute(info, medicoId: medicoId),
+                    );
+                  },
+                ),
                 _buildCardDisponibilidad(),
                 if (_notifChecked && !_notifGranted) ...[
                   const SizedBox(height: 10),

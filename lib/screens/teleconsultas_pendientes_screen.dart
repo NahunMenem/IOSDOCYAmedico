@@ -8,6 +8,8 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../globals.dart';
+import '../services/consulta_navigation.dart';
+import '../widgets/active_consultation_home_card.dart';
 import '../widgets/pro_ui.dart';
 import 'teleconsulta_detalle_screen.dart';
 
@@ -110,6 +112,20 @@ class _TeleconsultasPendientesScreenState
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        ActiveConsultationHomeCard(
+                          onReingresar: (info) async {
+                            final prefs = await SharedPreferences.getInstance();
+                            final medicoId = prefs.getString('medico_id') ??
+                                widget.medicoId.toString();
+                            if (!mounted) return;
+                            Navigator.of(context).push(
+                              buildActiveConsultationRoute(
+                                info,
+                                medicoId: medicoId,
+                              ),
+                            );
+                          },
+                        ),
                         Text(
                           'Disponibles',
                           style: GoogleFonts.manrope(

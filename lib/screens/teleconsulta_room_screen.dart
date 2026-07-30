@@ -12,6 +12,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import '../globals.dart';
+import '../services/active_consultation_service.dart';
 import 'certificado_screen.dart';
 import 'historia_clinica_screen.dart';
 import 'medicacion_plan_screen.dart';
@@ -166,6 +167,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
 
   Future<bool> _fetchStatus() async {
     if (_cerrada) return true;
+    _ping();
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('auth_token_medico') ?? '';
@@ -185,10 +187,33 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     return false;
   }
 
+  /// Heartbeat de presencia: mientras esta pantalla siga montada, el
+  /// backend sabe que el medico sigue conectado (ver /{id}/ping). Si deja
+  /// de llegar por ambas partes, la consulta se auto-finaliza por abandono
+  /// en vez de quedar colgada para siempre.
+  Future<void> _ping() async {
+    if (_cerrada) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('auth_token_medico') ?? '';
+      await http.post(
+        Uri.parse('$API_URL/teleconsultas/${widget.consultaId}/ping'),
+        headers: {
+          'Content-Type': 'application/json',
+          if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({'rol': 'medico', 'medico_id': widget.medicoId}),
+      );
+    } catch (_) {
+      // Un ping perdido no es grave; el proximo poll lo reintenta.
+    }
+  }
+
   void _goToFinished() {
     if (_cerrada || !mounted) return;
     _cerrada = true;
     _statusPoller?.cancel();
+    ActiveConsultationService.instance.limpiar();
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
         builder: (_) => const TeleconsultaFinalizadaMedicoScreen(),
