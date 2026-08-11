@@ -185,8 +185,13 @@ InputDecoration _inp(String label, {String? hint}) {
 
 class RecetarioOrdenScreen extends StatefulWidget {
   final RecetarioPaciente paciente;
+  final int? consultaId;
 
-  const RecetarioOrdenScreen({super.key, required this.paciente});
+  const RecetarioOrdenScreen({
+    super.key,
+    required this.paciente,
+    this.consultaId,
+  });
 
   @override
   State<RecetarioOrdenScreen> createState() => _RecetarioOrdenScreenState();
@@ -274,6 +279,7 @@ class _RecetarioOrdenScreenState extends State<RecetarioOrdenScreen> {
     try {
       final result = await RecetarioService.instance.emitirOrden(
         pacienteId: widget.paciente.id,
+        consultaId: widget.consultaId,
         tipoOrden: _tipoId,
         estudios: _estudios
             .map((item) => RecetarioEstudioOrden(

@@ -1027,6 +1027,7 @@ class RecetarioService {
 
   Future<RecetarioDocumentoEmitido> emitirOrden({
     required int pacienteId,
+    int? consultaId,
     required String tipoOrden,
     required List<RecetarioEstudioOrden> estudios,
     required String diagnostico,
@@ -1040,6 +1041,7 @@ class RecetarioService {
       headers: _headers(token),
       body: jsonEncode({
         'paciente_id': pacienteId,
+        'consulta_id': consultaId,
         'tipo_orden': tipoOrden,
         'estudios': estudios.map((item) => item.toJson()).toList(),
         'diagnostico': diagnostico,

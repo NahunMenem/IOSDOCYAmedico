@@ -362,10 +362,21 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
       );
 
       final pdfUrl = Uri.parse(resultado.htmlUrl);
-      final opened = await launchUrl(
-        pdfUrl,
-        mode: LaunchMode.externalApplication,
-      );
+      var opened = false;
+      try {
+        opened = await launchUrl(
+          pdfUrl,
+          mode: LaunchMode.externalApplication,
+        );
+      } catch (_) {
+        opened = false;
+      }
+      if (!opened) {
+        opened = await launchUrl(
+          pdfUrl,
+          mode: LaunchMode.inAppBrowserView,
+        );
+      }
 
       if (!opened) {
         throw Exception('No se pudo abrir el PDF del certificado.');
@@ -876,7 +887,7 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
   }) {
     return TextField(
       controller: controller,
-      keyboardType: inputType,
+      keyboardType: maxLines > 1 ? TextInputType.multiline : inputType,
       maxLines: maxLines,
       textInputAction:
           maxLines > 1 ? TextInputAction.newline : TextInputAction.done,
