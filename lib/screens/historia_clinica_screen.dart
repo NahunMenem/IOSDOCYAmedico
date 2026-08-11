@@ -6,6 +6,8 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../globals.dart';
 
@@ -47,8 +49,14 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
   final _sncCtrl = TextEditingController();
   final _observacionCtrl = TextEditingController();
   final _diagnosticoCtrl = TextEditingController();
+  final _dictadoCtrl = TextEditingController();
+  final stt.SpeechToText _speech = stt.SpeechToText();
 
   bool _guardando = false;
+  bool _escuchando = false;
+  bool _generandoIa = false;
+  bool _speechInicializado = false;
+  String _dictadoAntesDeEscuchar = '';
 
   final Color _bgBase = const Color(0xFF04151C);
   final Color _bgSurface = const Color(0xFF0D1E25);
@@ -71,6 +79,8 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
     _sncCtrl.dispose();
     _observacionCtrl.dispose();
     _diagnosticoCtrl.dispose();
+    _dictadoCtrl.dispose();
+    _speech.cancel();
     super.dispose();
   }
 
@@ -83,6 +93,191 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
         content: Text(message),
       ),
     );
+  }
+
+  Future<void> _alternarDictado() async {
+    FocusScope.of(context).unfocus();
+    if (_escuchando) {
+      await _speech.stop();
+      if (mounted) setState(() => _escuchando = false);
+      return;
+    }
+
+    if (!_speechInicializado) {
+      _speechInicializado = await _speech.initialize(
+        onStatus: (status) {
+          if (!mounted) return;
+          if (status == 'done' || status == 'notListening') {
+            setState(() => _escuchando = false);
+          }
+        },
+        onError: (_) {
+          if (mounted) setState(() => _escuchando = false);
+        },
+      );
+    }
+
+    if (!_speechInicializado) {
+      _showSnack(
+        'No se pudo acceder al reconocimiento de voz. Revisá el permiso del micrófono.',
+        isError: true,
+      );
+      return;
+    }
+
+    final locales = await _speech.locales();
+    String? localeId;
+    for (final locale in locales) {
+      final normalized = locale.localeId.toLowerCase().replaceAll('-', '_');
+      if (normalized.startsWith('es_ar')) {
+        localeId = locale.localeId;
+        break;
+      }
+      if (localeId == null && normalized.startsWith('es')) {
+        localeId = locale.localeId;
+      }
+    }
+
+    _dictadoAntesDeEscuchar = _dictadoCtrl.text.trim();
+    await _speech.listen(
+      onResult: (result) {
+        if (!mounted) return;
+        final reconocido = result.recognizedWords.trim();
+        final separador =
+            _dictadoAntesDeEscuchar.isNotEmpty && reconocido.isNotEmpty
+                ? ' '
+                : '';
+        setState(() {
+          _dictadoCtrl.text =
+              '$_dictadoAntesDeEscuchar$separador$reconocido'.trim();
+          _dictadoCtrl.selection = TextSelection.collapsed(
+            offset: _dictadoCtrl.text.length,
+          );
+        });
+      },
+      listenOptions: stt.SpeechListenOptions(
+        localeId: localeId,
+        listenMode: stt.ListenMode.dictation,
+        partialResults: true,
+        cancelOnError: false,
+      ),
+    );
+    if (mounted) setState(() => _escuchando = _speech.isListening);
+  }
+
+  bool get _hayContenidoClinico => [
+        _motivoCtrl,
+        _taCtrl,
+        _satCtrl,
+        _tempCtrl,
+        _fcCtrl,
+        _respiratorioCtrl,
+        _cardioCtrl,
+        _abdomenCtrl,
+        _sncCtrl,
+        _observacionCtrl,
+        _diagnosticoCtrl,
+      ].any((controller) => controller.text.trim().isNotEmpty);
+
+  Future<bool> _confirmarAplicacionIa() async {
+    if (!_hayContenidoClinico) return true;
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Completar con IA'),
+            content: const Text(
+              'Los datos detectados en el dictado reemplazarán los campos correspondientes. Los campos no mencionados conservarán su contenido.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Continuar'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  Future<void> _generarConIa() async {
+    if (_escuchando) await _alternarDictado();
+    final texto = _dictadoCtrl.text.trim();
+    if (texto.length < 3) {
+      _showSnack('Dictá o escribí primero el resumen de la consulta.',
+          isError: true);
+      return;
+    }
+    if (!await _confirmarAplicacionIa()) return;
+
+    setState(() => _generandoIa = true);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('auth_token_medico');
+      if (token == null || token.isEmpty) {
+        _showSnack('Tu sesión venció. Volvé a iniciar sesión.', isError: true);
+        return;
+      }
+      final response = await http
+          .post(
+            Uri.parse('$API_URL/clinical-ai/evolution'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({
+              'consulta_id': widget.consultaId,
+              'medico_id': widget.medicoId,
+              'raw_text': texto,
+            }),
+          )
+          .timeout(const Duration(seconds: 40));
+      if (!mounted) return;
+      if (response.statusCode != 200) {
+        var message =
+            'No se pudo generar el borrador. Podés continuar manualmente.';
+        try {
+          final body = jsonDecode(utf8.decode(response.bodyBytes));
+          if (body is Map && body['detail'] is String) message = body['detail'];
+        } catch (_) {}
+        _showSnack(message, isError: true);
+        return;
+      }
+
+      final data =
+          jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      final signos = data['signos_vitales'] is Map
+          ? Map<String, dynamic>.from(data['signos_vitales'] as Map)
+          : <String, dynamic>{};
+      void aplicar(TextEditingController controller, dynamic value) {
+        final text = value?.toString().trim() ?? '';
+        if (text.isNotEmpty) controller.text = text;
+      }
+
+      aplicar(_motivoCtrl, data['motivo']);
+      aplicar(_diagnosticoCtrl, data['diagnostico']);
+      aplicar(_taCtrl, signos['ta']);
+      aplicar(_satCtrl, signos['sat']);
+      aplicar(_tempCtrl, signos['temp']);
+      aplicar(_fcCtrl, signos['fc']);
+      aplicar(_respiratorioCtrl, data['respiratorio']);
+      aplicar(_cardioCtrl, data['cardio']);
+      aplicar(_abdomenCtrl, data['abdomen']);
+      aplicar(_sncCtrl, data['snc']);
+      aplicar(_observacionCtrl, data['observacion']);
+      setState(() {});
+      _showSnack('Borrador completado. Revisalo antes de guardar.');
+    } catch (_) {
+      _showSnack(
+        'No se pudo conectar con la IA. Podés continuar manualmente.',
+        isError: true,
+      );
+    } finally {
+      if (mounted) setState(() => _generandoIa = false);
+    }
   }
 
   Future<void> _guardarHistoria() async {
@@ -101,9 +296,17 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
 
     setState(() => _guardando = true);
     try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('auth_token_medico');
       final resp = await http.post(
-        Uri.parse('$API_URL/consultas/${widget.consultaId}/nota'),
-        headers: {'Content-Type': 'application/json'},
+        Uri.parse(
+          '$API_URL/clinical-records/consultas/${widget.consultaId}/notes',
+        ),
+        headers: {
+          'Content-Type': 'application/json',
+          if (token != null && token.isNotEmpty)
+            'Authorization': 'Bearer $token',
+        },
         body: jsonEncode({
           'medico_id': widget.medicoId,
           'paciente_uuid': widget.pacienteUuid,
@@ -137,7 +340,7 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
 
       if (!mounted) return;
 
-      if (resp.statusCode == 200) {
+      if (resp.statusCode == 200 || resp.statusCode == 201) {
         _showSnack('Historia clínica guardada correctamente.');
         Navigator.pop(context);
       } else {
@@ -204,6 +407,11 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
                           .animate()
                           .fadeIn(duration: 320.ms)
                           .slideY(begin: 0.08),
+                      const SizedBox(height: 16),
+                      _dictationCard()
+                          .animate()
+                          .fadeIn(duration: 350.ms)
+                          .slideY(begin: 0.09),
                       if (widget.esPediatrica &&
                           widget.pacienteNombreAtendido.trim().isNotEmpty) ...[
                         const SizedBox(height: 14),
@@ -378,6 +586,82 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
           minimum: const EdgeInsets.fromLTRB(18, 10, 18, 18),
           child: _footerAction(),
         ),
+      ),
+    );
+  }
+
+  Widget _dictationCard() {
+    return _glassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionHeader(
+            icon: PhosphorIconsRegular.microphone,
+            eyebrow: 'Opcional',
+            title: 'Dictado con IA',
+            subtitle:
+                'Dictá un resumen o escribilo. La IA completará un borrador y vos lo revisás antes de guardar.',
+          ),
+          const SizedBox(height: 16),
+          _inputField(
+            _dictadoCtrl,
+            'Dictado de la consulta',
+            'Ej: paciente con fiebre de 48 horas, temperatura 38.2...',
+            maxLines: 6,
+          ),
+          const SizedBox(height: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              OutlinedButton.icon(
+                onPressed: _generandoIa ? null : _alternarDictado,
+                icon: Icon(
+                  _escuchando
+                      ? PhosphorIconsRegular.stopCircle
+                      : PhosphorIconsRegular.microphone,
+                ),
+                label: Text(_escuchando ? 'Detener' : 'Dictar por voz'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _escuchando ? Colors.redAccent : _accent,
+                  side: BorderSide(
+                    color: (_escuchando ? Colors.redAccent : _primary)
+                        .withValues(alpha: 0.65),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                ),
+              ),
+              const SizedBox(height: 10),
+              FilledButton.icon(
+                onPressed: _generandoIa ? null : _generarConIa,
+                icon: _generandoIa
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(PhosphorIconsRegular.sparkle),
+                label: Text(_generandoIa ? 'Ordenando...' : 'Completar con IA'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _secondary,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'La IA puede equivocarse: verificá siempre el contenido. Nada se guarda hasta que pulses Guardar historia clínica.',
+            style: GoogleFonts.manrope(
+              color: _textMuted,
+              fontSize: 12,
+              height: 1.35,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -612,6 +896,7 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
   }) {
     return TextField(
       controller: controller,
+      keyboardType: maxLines > 1 ? TextInputType.multiline : TextInputType.text,
       maxLines: maxLines,
       textInputAction:
           maxLines > 1 ? TextInputAction.newline : TextInputAction.done,

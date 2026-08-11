@@ -376,6 +376,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                   subtitle: 'Genera una orden desde el recetario digital.',
                   page: _OrdenDesdeTeleconsultaScreen(
                     pacienteUuid: widget.pacienteUuid,
+                    consultaId: widget.consultaId,
                   ),
                 ),
                 _toolTile(
@@ -637,9 +638,11 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
 
 class _OrdenDesdeTeleconsultaScreen extends StatefulWidget {
   final String pacienteUuid;
+  final int consultaId;
 
   const _OrdenDesdeTeleconsultaScreen({
     required this.pacienteUuid,
+    required this.consultaId,
   });
 
   @override
@@ -690,7 +693,10 @@ class _OrdenDesdeTeleconsultaScreenState
       future: _pacienteFuture,
       builder: (context, snapshot) {
         if (snapshot.hasData) {
-          return RecetarioOrdenScreen(paciente: snapshot.data!);
+          return RecetarioOrdenScreen(
+            paciente: snapshot.data!,
+            consultaId: widget.consultaId,
+          );
         }
 
         final error = snapshot.error;

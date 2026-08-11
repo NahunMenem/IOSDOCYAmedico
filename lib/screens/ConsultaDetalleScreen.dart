@@ -4,15 +4,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../globals.dart';
 import '../widgets/pro_ui.dart';
+import 'certificado_screen.dart';
+import 'historia_clinica_screen.dart';
+import 'orden_desde_consulta_screen.dart';
+import 'receta_screen.dart';
 
 class ConsultaDetalleScreen extends StatefulWidget {
   final Map<String, dynamic> consulta;
+  final int medicoId;
 
-  const ConsultaDetalleScreen({super.key, required this.consulta});
+  const ConsultaDetalleScreen({
+    super.key,
+    required this.consulta,
+    required this.medicoId,
+  });
 
   @override
   State<ConsultaDetalleScreen> createState() => _ConsultaDetalleScreenState();
@@ -63,15 +73,27 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
 
   Future<void> _verificarArchivos() async {
     try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = (prefs.getString('auth_token_medico') ?? '').trim();
+      if (token.isEmpty) throw Exception('Sesión médica vencida');
+      final headers = {'Authorization': 'Bearer $token'};
       final consultaId = int.tryParse((widget.consulta['id'] ?? '').toString());
       final pacienteUuid = (widget.consulta['paciente_uuid'] ?? '').toString();
       final futures = <Future<http.Response>>[
-        http.get(Uri.parse('$API_URL/consultas/$consultaId/nota')),
+        http.get(
+          Uri.parse(
+            '$API_URL/clinical-records/consultas/$consultaId/latest-note?medico_id=${widget.medicoId}',
+          ),
+          headers: headers,
+        ),
       ];
 
       if (pacienteUuid.isNotEmpty && pacienteUuid != 'null') {
         futures.add(
-          http.get(Uri.parse('$API_URL/pacientes/$pacienteUuid/archivos')),
+          http.get(
+            Uri.parse('$API_URL/pacientes/$pacienteUuid/archivos'),
+            headers: headers,
+          ),
         );
       }
 
@@ -236,6 +258,39 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
     }
   }
 
+  Future<void> _abrirHerramienta(Widget page) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    if (mounted) await _verificarArchivos();
+  }
+
+  bool get _esPediatrica =>
+      (widget.consulta['categoria_consulta'] ?? '').toString() == 'pediatria';
+
+  String get _pacienteAtendido {
+    final menor =
+        (widget.consulta['paciente_menor_nombre'] ?? '').toString().trim();
+    if (_esPediatrica && menor.isNotEmpty) return menor;
+    return (widget.consulta['paciente_nombre'] ?? 'Paciente').toString();
+  }
+
+  String get _detallePacienteAtendido {
+    if (!_esPediatrica) return '';
+    return [
+      (widget.consulta['paciente_menor_dni'] ?? '').toString().trim(),
+      (widget.consulta['paciente_menor_fecha_nacimiento'] ?? '')
+          .toString()
+          .trim(),
+    ].where((value) => value.isNotEmpty).join(' · ');
+  }
+
+  bool _puedeDocumentar(String estado) => !{
+        'rechazada',
+        'cancelada_paciente',
+        'cancelada_sin_medico',
+        'expirada',
+        'buscando_medico',
+      }.contains(estado);
+
   @override
   Widget build(BuildContext context) {
     final c = widget.consulta;
@@ -310,7 +365,14 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
                       ],
                     ),
                   ).animate().fadeIn(duration: 470.ms).slideY(begin: 0.12),
-                  const SizedBox(height: 24),
+                  if (_puedeDocumentar(estado)) ...[
+                    const SizedBox(height: 18),
+                    _accionesClinicasCard(c)
+                        .animate()
+                        .fadeIn(duration: 490.ms)
+                        .slideY(begin: 0.11),
+                  ],
+                  const SizedBox(height: 18),
                   if (_historiaClinica != null) ...[
                     _sectionCard(
                       title: 'Historia clinica cargada',
@@ -318,29 +380,17 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
                     ).animate().fadeIn(duration: 500.ms).slideY(begin: 0.10),
                     const SizedBox(height: 18),
                   ],
-                  if (estado == 'finalizada' && _documentos.isNotEmpty)
+                  if (_documentos.isNotEmpty)
                     _sectionCard(
                       title: 'Documentos clinicos',
                       child: Column(
                         children: [
                           for (int i = 0; i < _documentos.length; i++) ...[
                             _botonAccion(
-                              icon: _documentos[i]['tipo']
-                                          ?.toString()
-                                          .toLowerCase()
-                                          .contains('certificado') ==
-                                      true
-                                  ? Icons.description_outlined
-                                  : Icons.receipt_long,
+                              icon: _documentoIcono(_documentos[i]),
                               label:
                                   'Ver ${(_documentos[i]['tipo'] ?? 'documento').toString().toLowerCase()}',
-                              color: _documentos[i]['tipo']
-                                          ?.toString()
-                                          .toLowerCase()
-                                          .contains('certificado') ==
-                                      true
-                                  ? Colors.blueAccent
-                                  : const Color(0xFF14B8A6),
+                              color: _documentoColor(_documentos[i]),
                               onTap: () => _abrirEnlace(
                                 (_documentos[i]['url'] ?? '').toString(),
                               ),
@@ -362,6 +412,104 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
               ),
       ),
     );
+  }
+
+  Widget _accionesClinicasCard(Map<String, dynamic> consulta) {
+    final consultaId = int.parse(consulta['id'].toString());
+    final pacienteUuid = (consulta['paciente_uuid'] ?? '').toString();
+    final responsable = (consulta['paciente_nombre'] ?? '').toString();
+    final vinculo = (consulta['responsable_vinculo'] ?? '').toString();
+
+    return _sectionCard(
+      title: 'Continuar documentación clínica',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Podés completar la atención aunque la llamada o la visita ya hayan terminado.',
+            style: GoogleFonts.manrope(
+              color: ProPalette.textMuted,
+              fontSize: 13,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 16),
+          _botonAccion(
+            icon: Icons.menu_book_outlined,
+            label: _historiaClinica == null
+                ? 'Cargar historia clínica'
+                : 'Agregar evolución clínica',
+            color: const Color(0xFF0F766E),
+            onTap: () => _abrirHerramienta(
+              HistoriaClinicaScreen(
+                consultaId: consultaId,
+                medicoId: widget.medicoId,
+                pacienteUuid: pacienteUuid,
+                pacienteNombreAtendido: _pacienteAtendido,
+                pacienteDetalleAtendido: _detallePacienteAtendido,
+                responsableNombre: responsable,
+                responsableVinculo: vinculo,
+                esPediatrica: _esPediatrica,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _botonAccion(
+            icon: Icons.medication_outlined,
+            label: 'Emitir receta',
+            color: const Color(0xFF14B8A6),
+            onTap: () => _abrirHerramienta(
+              RecetaScreen(
+                consultaId: consultaId,
+                medicoId: widget.medicoId,
+                pacienteUuid: pacienteUuid,
+                pacienteNombre: _pacienteAtendido,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _botonAccion(
+            icon: Icons.description_outlined,
+            label: 'Emitir certificado',
+            color: const Color(0xFF2563EB),
+            onTap: () => _abrirHerramienta(
+              CertificadoScreen(
+                consultaId: consultaId,
+                medicoId: widget.medicoId,
+                pacienteUuid: pacienteUuid,
+                pacienteNombre: _pacienteAtendido,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _botonAccion(
+            icon: Icons.assignment_outlined,
+            label: 'Emitir orden médica',
+            color: const Color(0xFF7C3AED),
+            onTap: () => _abrirHerramienta(
+              OrdenDesdeConsultaScreen(
+                pacienteUuid: pacienteUuid,
+                consultaId: consultaId,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  IconData _documentoIcono(Map<String, dynamic> documento) {
+    final tipo = (documento['tipo'] ?? '').toString().toLowerCase();
+    if (tipo.contains('certificado')) return Icons.description_outlined;
+    if (tipo.contains('orden')) return Icons.assignment_outlined;
+    return Icons.receipt_long;
+  }
+
+  Color _documentoColor(Map<String, dynamic> documento) {
+    final tipo = (documento['tipo'] ?? '').toString().toLowerCase();
+    if (tipo.contains('certificado')) return Colors.blueAccent;
+    if (tipo.contains('orden')) return const Color(0xFF7C3AED);
+    return const Color(0xFF14B8A6);
   }
 
   Widget _heroCard(Map<String, dynamic> c, String estado, Color color) {

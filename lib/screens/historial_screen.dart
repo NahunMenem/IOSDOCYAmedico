@@ -5,6 +5,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../globals.dart';
 import '../widgets/docya_snackbar.dart';
@@ -32,8 +33,14 @@ class _HistorialScreenState extends State<HistorialScreen> {
 
   Future<void> _cargarHistorial() async {
     try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = (prefs.getString('auth_token_medico') ?? '').trim();
+      if (token.isEmpty) throw Exception('Tu sesión venció');
       final res = await http.get(
-        Uri.parse('$API_URL/consultas/historial_medico/${widget.medicoId}'),
+        Uri.parse(
+          '$API_URL/clinical-records/medicos/${widget.medicoId}/consultas',
+        ),
+        headers: {'Authorization': 'Bearer $token'},
       );
 
       if (res.statusCode != 200) {
@@ -178,7 +185,8 @@ class _HistorialScreenState extends State<HistorialScreen> {
         .where((item) => (item['estado'] ?? '').toString() == 'finalizada')
         .length;
     final tele = _consultas
-        .where((item) => (item['canal_atencion'] ?? '').toString() == 'teleconsulta')
+        .where((item) =>
+            (item['canal_atencion'] ?? '').toString() == 'teleconsulta')
         .length;
     final domicilio = _consultas.length - tele;
 
@@ -271,7 +279,10 @@ class _HistorialScreenState extends State<HistorialScreen> {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => ConsultaDetalleScreen(consulta: c),
+            builder: (_) => ConsultaDetalleScreen(
+              consulta: c,
+              medicoId: widget.medicoId,
+            ),
           ),
         );
       },

@@ -128,11 +128,15 @@ class _HistorialScreenState extends State<HistorialScreen> {
                               subtitle:
                                   'Revisa motivo, direccion, paciente y estado de cada consulta atendida.',
                             ),
-                          ).animate().fadeIn(duration: 350.ms).slideY(begin: 0.08);
+                          )
+                              .animate()
+                              .fadeIn(duration: 350.ms)
+                              .slideY(begin: 0.08);
                         }
 
                         final c = _consultas[index - 1] as Map<String, dynamic>;
-                        final estado = (c['estado'] ?? 'desconocido').toString();
+                        final estado =
+                            (c['estado'] ?? 'desconocido').toString();
                         final color = _estadoColor(estado);
 
                         return Padding(
@@ -155,7 +159,10 @@ class _HistorialScreenState extends State<HistorialScreen> {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => ConsultaDetalleScreen(consulta: c),
+            builder: (_) => ConsultaDetalleScreen(
+              consulta: c,
+              medicoId: widget.medicoId,
+            ),
           ),
         );
       },

@@ -249,7 +249,10 @@ class _HistorialScreenState extends State<HistorialScreen> {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => ConsultaDetalleScreen(consulta: c),
+            builder: (_) => ConsultaDetalleScreen(
+              consulta: c,
+              medicoId: widget.medicoId,
+            ),
           ),
         );
       },
