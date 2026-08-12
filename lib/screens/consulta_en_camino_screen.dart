@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -91,7 +90,6 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
   ''';
 
   GoogleMapController? _mapController;
-  StreamSubscription<Position>? _positionSub;
   UbicacionMedicoManager? _ubicacionManager;
   BitmapDescriptor? _pacienteMarkerIcon;
   BitmapDescriptor? _medicoMarkerIcon;
@@ -113,16 +111,15 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
       medicoId: widget.medicoId,
       consultaId: widget.consultaId,
       baseUrl: API_URL,
+      onPosition: _actualizarPosicionEnMapa,
     )..start();
 
-    _iniciarTrackingPosicion();
     _verificarPago();
     _marcarEnCaminoSiCorresponde();
   }
 
   @override
   void dispose() {
-    _positionSub?.cancel();
     _ubicacionManager?.stop();
     _mapController?.dispose();
     super.dispose();
@@ -237,32 +234,12 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
     }
   }
 
-  Future<void> _iniciarTrackingPosicion() async {
-    try {
-      final pos = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
-      );
-      if (!mounted) return;
-      setState(() {
-        _medicoLatLng = LatLng(pos.latitude, pos.longitude);
-      });
-      _fitBounds();
-    } catch (e) {
-      debugPrint("Error obteniendo posicion inicial del medico: $e");
-    }
-
-    _positionSub = Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 5,
-      ),
-    ).listen((pos) {
-      if (!mounted) return;
-      setState(() {
-        _medicoLatLng = LatLng(pos.latitude, pos.longitude);
-      });
-      _fitBounds();
+  void _actualizarPosicionEnMapa(Position pos) {
+    if (!mounted) return;
+    setState(() {
+      _medicoLatLng = LatLng(pos.latitude, pos.longitude);
     });
+    _fitBounds();
   }
 
   void _onMapCreated(GoogleMapController controller) {
@@ -455,6 +432,8 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
       if (resp.statusCode != 200) {
         throw Exception(resp.body);
       }
+
+      _ubicacionManager?.stop();
 
       if (!mounted) return;
       await Navigator.of(context).pushReplacement(
