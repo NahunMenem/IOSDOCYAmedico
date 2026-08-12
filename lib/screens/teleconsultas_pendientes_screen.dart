@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../globals.dart';
 import '../services/consulta_navigation.dart';
+import '../services/expired_session_handler.dart';
 import '../widgets/active_consultation_home_card.dart';
 import '../widgets/pro_ui.dart';
 import 'teleconsulta_detalle_screen.dart';
@@ -55,6 +56,11 @@ class _TeleconsultasPendientesScreenState
         Uri.parse('$API_URL/teleconsultas/pendientes'),
         headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
       );
+      if (teleRes.statusCode == 401) {
+        _timer?.cancel();
+        if (mounted) await handleExpiredMedicalSession(context);
+        return;
+      }
       if (teleRes.statusCode == 200) {
         items.addAll((jsonDecode(teleRes.body) as List<dynamic>).map((item) {
           final data = Map<String, dynamic>.from(item as Map);
@@ -68,10 +74,14 @@ class _TeleconsultasPendientesScreenState
       Uri.parse('$API_URL/consultas/disponibles/${widget.medicoId}'),
       headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
     );
+    if (domicilioRes.statusCode == 401) {
+      _timer?.cancel();
+      if (mounted) await handleExpiredMedicalSession(context);
+      return;
+    }
     if (!mounted) return;
     if (domicilioRes.statusCode == 200) {
-      items.addAll(
-          (jsonDecode(domicilioRes.body) as List<dynamic>).map((item) {
+      items.addAll((jsonDecode(domicilioRes.body) as List<dynamic>).map((item) {
         final data = Map<String, dynamic>.from(item as Map);
         data['canal_atencion'] = 'domicilio';
         return data;
@@ -230,7 +240,8 @@ class _TeleconsultasPendientesScreenState
                 if (_loading)
                   const SliverFillRemaining(
                     child: Center(
-                      child: CircularProgressIndicator(color: ProPalette.primary),
+                      child:
+                          CircularProgressIndicator(color: ProPalette.primary),
                     ),
                   )
                 else if (_items.isEmpty)
@@ -239,11 +250,13 @@ class _TeleconsultasPendientesScreenState
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
                       child: Container(
                         width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 40, horizontal: 24),
                         decoration: BoxDecoration(
                           color: const Color(0xFF0C1C24),
                           borderRadius: BorderRadius.circular(22),
-                          border: Border.all(color: Colors.white.withOpacity(0.07)),
+                          border:
+                              Border.all(color: Colors.white.withOpacity(0.07)),
                         ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -328,13 +341,22 @@ class _ConsultaCard extends StatelessWidget {
       (consulta['canal_atencion'] ?? '').toString() == 'domicilio';
 
   bool get _esEnfermero =>
-      (consulta['tipo'] ?? consulta['profesional_tipo'] ?? '').toString().toLowerCase().contains('enfer');
+      (consulta['tipo'] ?? consulta['profesional_tipo'] ?? '')
+          .toString()
+          .toLowerCase()
+          .contains('enfer');
 
   Widget? _recordatorioEnfermero(String motivo) {
     if (!_esEnfermero) return null;
     final m = motivo.toLowerCase();
-    final esInyectable = m.contains('inyec') || m.contains('im/sc') || m.contains('ampol') || m.contains('intramuscul');
-    final esCuracion = m.contains('curac') || m.contains('herida') || m.contains('aposito') || m.contains('apósito');
+    final esInyectable = m.contains('inyec') ||
+        m.contains('im/sc') ||
+        m.contains('ampol') ||
+        m.contains('intramuscul');
+    final esCuracion = m.contains('curac') ||
+        m.contains('herida') ||
+        m.contains('aposito') ||
+        m.contains('apósito');
     if (!esInyectable && !esCuracion) return null;
 
     final texto = esInyectable
@@ -435,8 +457,8 @@ class _ConsultaCard extends StatelessWidget {
                               decoration: BoxDecoration(
                                 color: accent.withOpacity(0.14),
                                 borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                    color: accent.withOpacity(0.35)),
+                                border:
+                                    Border.all(color: accent.withOpacity(0.35)),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -450,9 +472,7 @@ class _ConsultaCard extends StatelessWidget {
                                   ),
                                   const SizedBox(width: 5),
                                   Text(
-                                    _esDomicilio
-                                        ? 'DOMICILIO'
-                                        : 'TELECONSULTA',
+                                    _esDomicilio ? 'DOMICILIO' : 'TELECONSULTA',
                                     style: GoogleFonts.manrope(
                                       color: accent,
                                       fontSize: 10.5,

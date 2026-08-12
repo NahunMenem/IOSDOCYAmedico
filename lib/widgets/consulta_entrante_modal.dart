@@ -336,11 +336,13 @@ Future<bool?> mostrarConsultaEntrante(
 
     // Avisar al backend que el médico abrió el modal → extiende expira_en 5 min
     try {
-      await http.post(
-        Uri.parse('$API_URL/consultas/${datosMap["id"]}/modal_abierto'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'medico_id': profesionalId}),
-      ).timeout(const Duration(seconds: 5));
+      await http
+          .post(
+            Uri.parse('$API_URL/consultas/${datosMap["id"]}/modal_abierto'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'medico_id': profesionalId}),
+          )
+          .timeout(const Duration(seconds: 5));
     } catch (_) {}
 
     modalMostrado = true;
@@ -565,6 +567,42 @@ Future<bool?> mostrarConsultaEntrante(
                                     distanciaInfo,
                                     compact: compact,
                                   ),
+                                  if ((datosMap['metodo_pago'] ?? '')
+                                          .toString()
+                                          .toLowerCase() ==
+                                      'transferencia')
+                                    _metricPill(
+                                      PhosphorIconsRegular.bank,
+                                      'Transferencia pagada',
+                                      compact: compact,
+                                    ),
+                                  if ((datosMap['metodo_pago'] ?? '')
+                                          .toString()
+                                          .toLowerCase() ==
+                                      'tarjeta')
+                                    _metricPill(
+                                      PhosphorIconsRegular.creditCard,
+                                      'Pago por la app',
+                                      compact: compact,
+                                    ),
+                                  if ((datosMap['metodo_pago'] ?? '')
+                                          .toString()
+                                          .toLowerCase() ==
+                                      'saldo_mp')
+                                    _metricPill(
+                                      PhosphorIconsRegular.wallet,
+                                      'Saldo Mercado Pago',
+                                      compact: compact,
+                                    ),
+                                  if ((datosMap['metodo_pago'] ?? '')
+                                          .toString()
+                                          .toLowerCase() ==
+                                      'efectivo')
+                                    _metricPill(
+                                      PhosphorIconsRegular.money,
+                                      'Cobrar en efectivo',
+                                      compact: compact,
+                                    ),
                                 ],
                               ),
                               SizedBox(height: gapSmall),

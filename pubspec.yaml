@@ -2,7 +2,7 @@ name: docya_pro
 description: Aplicación para médicos de DocYa Pro
 publish_to: 'none'
 
-version: 1.2.8+18
+version: 1.2.9+19
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
@@ -63,7 +63,6 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^3.0.1
-  flutter_pdfview: ^1.3.2
 
 
 

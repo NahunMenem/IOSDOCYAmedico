@@ -548,11 +548,45 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
       );
     }
 
+    if (_pagado && _metodoPago == "transferencia") {
+      return _infoBanner(
+        icon: PhosphorIconsRegular.bank,
+        title: "Pagado por transferencia",
+        subtitle:
+            "Transferencia verificada por DocYa. No tenés que cobrarle al paciente",
+        borderColor: primaryColor.withOpacity(0.35),
+        bgColor: primaryColor.withOpacity(0.08),
+        iconColor: primaryColor,
+      );
+    }
+
+    if (_pagado && _metodoPago == "saldo_mp") {
+      return _infoBanner(
+        icon: PhosphorIconsRegular.wallet,
+        title: "Pagado con saldo de Mercado Pago",
+        subtitle: "El pago ya fue acreditado en DocYa",
+        borderColor: primaryColor.withOpacity(0.35),
+        bgColor: primaryColor.withOpacity(0.08),
+        iconColor: primaryColor,
+      );
+    }
+
     if (_metodoPago == "efectivo") {
       return _infoBanner(
         icon: PhosphorIconsRegular.money,
         title: "Cobro en efectivo",
         subtitle: "Recordá cobrar al finalizar la atención",
+        borderColor: warningColor.withOpacity(0.32),
+        bgColor: warningColor.withOpacity(0.08),
+        iconColor: warningColor,
+      );
+    }
+
+    if (_metodoPago == "transferencia") {
+      return _infoBanner(
+        icon: PhosphorIconsRegular.hourglass,
+        title: "Transferencia en verificación",
+        subtitle: "No cobres hasta que DocYa confirme el pago",
         borderColor: warningColor.withOpacity(0.32),
         bgColor: warningColor.withOpacity(0.08),
         iconColor: warningColor,

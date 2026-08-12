@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../globals.dart';
 import '../services/consulta_navigation.dart';
+import '../services/expired_session_handler.dart';
 import '../widgets/docya_snackbar.dart';
 import '../widgets/pro_ui.dart';
 import 'teleconsulta_room_screen.dart';
@@ -80,6 +81,11 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
     if (!mounted) return;
     setState(() => _aceptando = false);
 
+    if (res.statusCode == 401) {
+      await handleExpiredMedicalSession(context);
+      return;
+    }
+
     if (res.statusCode != 200) {
       final detail = res.body.isNotEmpty
           ? (jsonDecode(res.body)['detail'] ?? 'No se pudo aceptar').toString()
@@ -109,12 +115,15 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
 
     final data = jsonDecode(res.body) as Map<String, dynamic>;
     setState(() => _detalle = data);
-    _entrar(data);
+    await _entrar(data);
   }
 
-  void _entrar(Map<String, dynamic> data) {
+  Future<void> _entrar(Map<String, dynamic> data) async {
     final url = (data['daily_room_url'] ?? data['video_url'] ?? '').toString();
     if (url.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('consulta_activa_id', data['id'].toString());
+    if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => TeleconsultaRoomScreen(

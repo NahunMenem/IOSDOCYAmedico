@@ -12,6 +12,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../widgets/docya_snackbar.dart';
 import '../globals.dart';
 import '../services/auth_service.dart';
+import '../services/active_consultation_service.dart';
 import '../services/consulta_navigation.dart';
 import 'cuenta_en_revision_screen.dart';
 import 'register_screen_pro.dart';
@@ -92,35 +93,21 @@ class _LoginScreenProState extends State<LoginScreenPro>
 
   Future<bool> _restaurarConsultaActiva(String medicoId) async {
     try {
-      final res = await http.get(
-        Uri.parse("$API_URL/consultas/asignadas/$medicoId"),
-      );
-
-      if (res.statusCode != 200) return false;
-
-      final body = jsonDecode(res.body);
-      final data = body["consulta"] ?? body;
-      if (data == null || data["id"] == null) return false;
-
-      final estado = data["estado"]?.toString() ?? "";
-      if (!{
-        "pendiente",
-        "aceptada",
-        "en_camino",
-        "en_domicilio",
-        "en_curso",
-      }.contains(estado)) {
-        return false;
-      }
+      await ActiveConsultationService.instance.refrescar(medicoId);
+      final activa = ActiveConsultationService.instance.current;
+      if (activa == null || activa.consultaId <= 0) return false;
 
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString("consulta_activa_id", data["id"].toString());
+      await prefs.setString(
+        "consulta_activa_id",
+        activa.consultaId.toString(),
+      );
 
       if (!mounted) return true;
 
       Navigator.pushReplacement(
         context,
-        buildConsultaRoute(data: data, profesionalId: medicoId),
+        buildActiveConsultationRoute(activa, medicoId: medicoId),
       );
       return true;
     } catch (e) {
@@ -141,7 +128,8 @@ class _LoginScreenProState extends State<LoginScreenPro>
         await http.post(
           url,
           headers: {"Content-Type": "application/json"},
-          body: jsonEncode({"fcm_token": fcmToken, "platform": Platform.operatingSystem}),
+          body: jsonEncode(
+              {"fcm_token": fcmToken, "platform": Platform.operatingSystem}),
         );
       }
     } catch (e) {
