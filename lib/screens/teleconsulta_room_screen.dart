@@ -98,6 +98,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
   @override
   void initState() {
     super.initState();
+    _guardarConsultaActiva();
     _marcarInicio();
     _controller = WebViewController.fromPlatformCreationParams(
       _webViewCreationParams(),
@@ -120,6 +121,11 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
       (_) => _fetchStatus(),
     );
     _fetchStatus();
+  }
+
+  Future<void> _guardarConsultaActiva() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('consulta_activa_id', widget.consultaId.toString());
   }
 
   @override
@@ -178,7 +184,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
       if (res.statusCode != 200 || !mounted) return false;
       final data = jsonDecode(res.body) as Map<String, dynamic>;
       if (data['estado'] == 'finalizada') {
-        _goToFinished();
+        await _goToFinished();
         return true;
       }
     } catch (_) {
@@ -209,11 +215,14 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     }
   }
 
-  void _goToFinished() {
+  Future<void> _goToFinished() async {
     if (_cerrada || !mounted) return;
     _cerrada = true;
     _statusPoller?.cancel();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('consulta_activa_id');
     ActiveConsultationService.instance.limpiar();
+    if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
         builder: (_) => const TeleconsultaFinalizadaMedicoScreen(),
@@ -237,7 +246,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
       );
       if (!mounted) return;
       if (res.statusCode == 200) {
-        _goToFinished();
+        await _goToFinished();
       } else {
         final finalizada = await _fetchStatus();
         if (!finalizada && mounted) _showFinalizarError();

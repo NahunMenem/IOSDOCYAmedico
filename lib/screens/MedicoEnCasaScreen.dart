@@ -59,11 +59,13 @@ class UbicacionMedicoManager {
           "disponible": false,
         });
 
-        await http.post(
-          Uri.parse("$baseUrl/consultas/$consultaId/ubicacion_medico"),
-          headers: {"Content-Type": "application/json"},
-          body: body,
-        ).timeout(const Duration(seconds: 10));
+        await http
+            .post(
+              Uri.parse("$baseUrl/consultas/$consultaId/ubicacion_medico"),
+              headers: {"Content-Type": "application/json"},
+              body: body,
+            )
+            .timeout(const Duration(seconds: 10));
         _lastSentAt = DateTime.now();
       } catch (e) {
         debugPrint("❌ Error enviando ubicación: $e");
@@ -1004,10 +1006,31 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
       );
     }
 
+    if (_pagoConfirmado && _metodoPago == "transferencia") {
+      return _pagoBadge(
+        text: "🏦 Pagado por transferencia · No cobrar al paciente",
+        color: primaryColor,
+      );
+    }
+
+    if (_pagoConfirmado && _metodoPago == "saldo_mp") {
+      return _pagoBadge(
+        text: "💳 Pagado con saldo de Mercado Pago",
+        color: primaryColor,
+      );
+    }
+
     if (_metodoPago == "efectivo") {
       return _pagoBadge(
         text: "💵 Cobro pendiente (efectivo)",
         color: const Color(0xFFFBBF24), // Ambar
+      );
+    }
+
+    if (_metodoPago == "transferencia") {
+      return _pagoBadge(
+        text: "⏳ Transferencia en verificación · No cobrar todavía",
+        color: const Color(0xFFFBBF24),
       );
     }
 

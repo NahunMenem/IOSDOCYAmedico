@@ -115,13 +115,25 @@ class ActiveConsultationService extends ChangeNotifier {
   ActiveConsultationInfo? get current => _current;
   bool get tieneConsultaActiva => _current != null;
 
-  bool _refrescando = false;
+  Future<void>? _refreshFuture;
   Timer? _pollTimer;
   String? _medicoId;
 
   Future<void> refrescar(String medicoId) async {
-    if (_refrescando || medicoId.isEmpty) return;
-    _refrescando = true;
+    if (medicoId.isEmpty) return;
+    final refreshEnCurso = _refreshFuture;
+    if (refreshEnCurso != null) return refreshEnCurso;
+
+    final refresh = _refrescarInterno(medicoId);
+    _refreshFuture = refresh;
+    try {
+      await refresh;
+    } finally {
+      if (identical(_refreshFuture, refresh)) _refreshFuture = null;
+    }
+  }
+
+  Future<void> _refrescarInterno(String medicoId) async {
     _medicoId = medicoId;
     try {
       final res = await http.get(
@@ -139,8 +151,6 @@ class ActiveConsultationService extends ChangeNotifier {
       notifyListeners();
     } catch (_) {
       // Sin red: mantenemos el ultimo estado conocido, no lo borramos.
-    } finally {
-      _refrescando = false;
     }
   }
 

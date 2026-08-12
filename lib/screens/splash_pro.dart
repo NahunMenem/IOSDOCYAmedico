@@ -5,6 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../globals.dart';
+import '../services/active_consultation_service.dart';
 import '../services/consulta_navigation.dart';
 import '../widgets/force_update_dialog.dart';
 import 'login_screen_pro.dart';
@@ -72,6 +73,27 @@ class _SplashProState extends State<SplashPro> {
   // ======================================================
   Future<void> _goNext() async {
     final prefs = await SharedPreferences.getInstance();
+    final medicoId = prefs.getString("medico_id") ?? "";
+
+    // Fuente unificada: recupera tanto domicilio como teleconsulta aunque el
+    // proceso haya muerto antes de guardar consulta_activa_id localmente.
+    if (medicoId.isNotEmpty) {
+      await ActiveConsultationService.instance.refrescar(medicoId);
+      final activa = ActiveConsultationService.instance.current;
+      if (activa != null && activa.consultaId > 0) {
+        await prefs.setString(
+          "consulta_activa_id",
+          activa.consultaId.toString(),
+        );
+        if (!mounted) return;
+        Navigator.pushReplacement(
+          context,
+          buildActiveConsultationRoute(activa, medicoId: medicoId),
+        );
+        return;
+      }
+    }
+
     final consultaIdStr = prefs.getString("consulta_activa_id");
 
     if (consultaIdStr != null) {
