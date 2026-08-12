@@ -609,7 +609,19 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
             'Ej: paciente con fiebre de 48 horas, temperatura 38.2...',
             maxLines: 6,
           ),
-          const SizedBox(height: 12),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            child: _escuchando
+                ? Padding(
+                    key: const ValueKey('escuchando'),
+                    padding: const EdgeInsets.only(top: 12),
+                    child: _listeningIndicator(),
+                  )
+                : const SizedBox(
+                    key: ValueKey('sin-escucha'),
+                    height: 12,
+                  ),
+          ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -659,6 +671,103 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
               color: _textMuted,
               fontSize: 12,
               height: 1.35,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _listeningIndicator() {
+    final bars = <double>[18, 28, 22, 34, 24];
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.redAccent.withValues(alpha: 0.09),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: Colors.redAccent.withValues(alpha: 0.38),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.redAccent.withValues(alpha: 0.16),
+            ),
+            child: const Icon(
+              PhosphorIconsFill.microphone,
+              color: Colors.redAccent,
+              size: 22,
+            ),
+          )
+              .animate(onPlay: (controller) => controller.repeat(reverse: true))
+              .scale(
+                begin: const Offset(0.92, 0.92),
+                end: const Offset(1.08, 1.08),
+                duration: 700.ms,
+                curve: Curves.easeInOut,
+              ),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Escuchando…',
+                  style: GoogleFonts.manrope(
+                    color: Colors.redAccent,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Hablá con normalidad. El texto aparece arriba.',
+                  style: GoogleFonts.manrope(
+                    color: _textMuted,
+                    fontWeight: FontWeight.w500,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          SizedBox(
+            height: 36,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                for (var index = 0; index < bars.length; index++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: Container(
+                      width: 3,
+                      height: bars[index],
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    )
+                        .animate(
+                          delay: (index * 90).ms,
+                          onPlay: (controller) =>
+                              controller.repeat(reverse: true),
+                        )
+                        .scale(
+                          begin: const Offset(1, 0.35),
+                          end: const Offset(1, 1),
+                          duration: (420 + index * 55).ms,
+                          curve: Curves.easeInOut,
+                          alignment: Alignment.center,
+                        ),
+                  ),
+              ],
             ),
           ),
         ],
