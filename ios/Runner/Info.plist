@@ -53,11 +53,11 @@
 
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>
-	DocYa utiliza la ubicación únicamente mientras la app está abierta para asignar consultas médicas cercanas. La app no accede a la ubicación en segundo plano sin interacción del usuario.
+	DocYa Pro comparte tu ubicación con el paciente durante el viaje a una consulta, incluso si minimizás la app. El seguimiento finaliza cuando llegás o termina la consulta.
 	</string>
     
 	<key>NSLocationAlwaysUsageDescription</key>
-	<string>DocYa necesita ubicacion en segundo plano cuando estÃ¡s disponible para recibir consultas cercanas.</string>
+	<string>DocYa Pro necesita tu ubicación en segundo plano solamente durante el viaje hacia el paciente.</string>
 
 	<key>FirebaseAppDelegateProxyEnabled</key>
 	<true/>
