@@ -114,6 +114,8 @@ class ActiveConsultationService extends ChangeNotifier {
   ActiveConsultationInfo? _current;
   ActiveConsultationInfo? get current => _current;
   bool get tieneConsultaActiva => _current != null;
+  int _pantallasConsultaAbiertas = 0;
+  bool get ocultarBarGlobal => _pantallasConsultaAbiertas > 0;
 
   Future<void>? _refreshFuture;
   Timer? _pollTimer;
@@ -171,6 +173,21 @@ class ActiveConsultationService extends ChangeNotifier {
   void limpiar() {
     _current = null;
     _detenerPolling();
+    notifyListeners();
+  }
+
+  /// La barra sirve para volver a una consulta desde otras secciones, pero no
+  /// debe mostrarse dentro de la propia consulta porque tapa sus acciones
+  /// (Herramientas y Finalizar). El contador tolera rutas superpuestas sin
+  /// volver a mostrarla antes de tiempo.
+  void entrarEnPantallaConsulta() {
+    _pantallasConsultaAbiertas++;
+    notifyListeners();
+  }
+
+  void salirDePantallaConsulta() {
+    if (_pantallasConsultaAbiertas == 0) return;
+    _pantallasConsultaAbiertas--;
     notifyListeners();
   }
 

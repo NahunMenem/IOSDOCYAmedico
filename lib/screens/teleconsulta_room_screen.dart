@@ -98,6 +98,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
   @override
   void initState() {
     super.initState();
+    ActiveConsultationService.instance.entrarEnPantallaConsulta();
     _guardarConsultaActiva();
     _marcarInicio();
     _controller = WebViewController.fromPlatformCreationParams(
@@ -131,6 +132,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
   @override
   void dispose() {
     _statusPoller?.cancel();
+    ActiveConsultationService.instance.salirDePantallaConsulta();
     super.dispose();
   }
 

@@ -17,8 +17,11 @@ class ActiveConsultationBar extends StatelessWidget {
     return AnimatedBuilder(
       animation: ActiveConsultationService.instance,
       builder: (context, _) {
-        final info = ActiveConsultationService.instance.current;
-        if (info == null) return const SizedBox.shrink();
+        final service = ActiveConsultationService.instance;
+        final info = service.current;
+        if (info == null || service.ocultarBarGlobal) {
+          return const SizedBox.shrink();
+        }
         return SafeArea(
           top: false,
           child: Padding(
