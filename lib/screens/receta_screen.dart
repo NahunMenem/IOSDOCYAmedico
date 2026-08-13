@@ -461,7 +461,7 @@ class _RecetaScreenState extends State<RecetaScreen> {
                                   eyebrow: 'Farmacia',
                                   title: 'Medicacion indicada',
                                   subtitle:
-                                      'Buscalos en el vademecum DocYa o agregalos manualmente con dosis, frecuencia y duracion.',
+                                      'Busca por marca o principio activo en el catalogo oficial QBI2.',
                                 ),
                               ),
                               const SizedBox(width: 10),
@@ -1023,31 +1023,45 @@ class _RecetaScreenState extends State<RecetaScreen> {
                             ),
                           ),
                         ],
-                        if (medicamento.alertas.isNotEmpty ||
-                            !medicamento.requiereReceta ||
-                            medicamento.coberturaPct != null) ...[
+                        if (medicamento.regNo != null ||
+                            medicamento.tieneCobertura ||
+                            medicamento.requiereAprobacion ||
+                            (medicamento.descuento ?? 0) > 0 ||
+                            medicamento.alertas.isNotEmpty) ...[
                           const SizedBox(height: 8),
                           Wrap(
                             spacing: 8,
                             runSpacing: 8,
                             children: [
-                              if (!medicamento.requiereReceta)
+                              if (medicamento.regNo != null)
                                 _infoChip(
                                   PhosphorIconsRegular.sealCheck,
-                                  'OTC',
+                                  'QBI2 · Reg. N° ${medicamento.regNo}',
+                                  tone: _primary,
+                                ),
+                              if (medicamento.tieneCobertura)
+                                _infoChip(
+                                  PhosphorIconsRegular.shieldCheck,
+                                  'Cobertura',
                                   tone: const Color(0xFF34D399),
+                                ),
+                              if ((medicamento.descuento ?? 0) > 0)
+                                _infoChip(
+                                  PhosphorIconsRegular.percent,
+                                  'Descuento ${medicamento.descuento!.toStringAsFixed(0)}%',
+                                  tone: const Color(0xFF34D399),
+                                ),
+                              if (medicamento.requiereAprobacion)
+                                _infoChip(
+                                  PhosphorIconsRegular.warningCircle,
+                                  'Requiere aprobacion',
+                                  tone: const Color(0xFFF59E0B),
                                 ),
                               if (medicamento.alertas.isNotEmpty)
                                 _infoChip(
                                   PhosphorIconsRegular.warningCircle,
-                                  'Alertas',
+                                  medicamento.alertas.join(' · '),
                                   tone: const Color(0xFFF59E0B),
-                                ),
-                              if (medicamento.coberturaPct != null)
-                                _infoChip(
-                                  PhosphorIconsRegular.percent,
-                                  '${medicamento.coberturaPct!.toStringAsFixed(0)}% cobertura',
-                                  tone: _primary,
                                 ),
                             ],
                           ),
@@ -1177,6 +1191,49 @@ class _RecetaScreenState extends State<RecetaScreen> {
                 fontSize: 12.6,
                 height: 1.35,
               ),
+            ),
+          ],
+          if (medicamento.regNo != null ||
+              medicamento.tieneCobertura ||
+              medicamento.requiereAprobacion ||
+              (medicamento.descuento ?? 0) > 0 ||
+              medicamento.alertas.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (medicamento.regNo != null)
+                  _infoChip(
+                    PhosphorIconsRegular.sealCheck,
+                    'QBI2 · Reg. N° ${medicamento.regNo}',
+                    tone: _primary,
+                  ),
+                if (medicamento.tieneCobertura)
+                  _infoChip(
+                    PhosphorIconsRegular.shieldCheck,
+                    'Cobertura',
+                    tone: const Color(0xFF34D399),
+                  ),
+                if ((medicamento.descuento ?? 0) > 0)
+                  _infoChip(
+                    PhosphorIconsRegular.percent,
+                    'Descuento ${medicamento.descuento!.toStringAsFixed(0)}%',
+                    tone: const Color(0xFF34D399),
+                  ),
+                if (medicamento.requiereAprobacion)
+                  _infoChip(
+                    PhosphorIconsRegular.warningCircle,
+                    'Requiere aprobacion',
+                    tone: const Color(0xFFF59E0B),
+                  ),
+                if (medicamento.alertas.isNotEmpty)
+                  _infoChip(
+                    PhosphorIconsRegular.warningCircle,
+                    medicamento.alertas.join(' · '),
+                    tone: const Color(0xFFF59E0B),
+                  ),
+              ],
             ),
           ],
         ],

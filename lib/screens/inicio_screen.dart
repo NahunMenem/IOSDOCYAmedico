@@ -5,7 +5,6 @@
 
 import 'dart:convert';
 import 'dart:async';
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -158,7 +157,8 @@ class _InicioScreenState extends State<InicioScreen>
       await ActiveConsultationService.instance.refrescar(medicoId);
       final info = ActiveConsultationService.instance.current;
       if (info == null) {
-        debugPrint("🔎 InicioScreen: sin consulta activa para medico=$medicoId");
+        debugPrint(
+            "🔎 InicioScreen: sin consulta activa para medico=$medicoId");
         return;
       }
 
@@ -193,11 +193,13 @@ class _InicioScreenState extends State<InicioScreen>
 
       if (pos.latitude == 0 || pos.longitude == 0) return;
 
-      await http.post(
-        Uri.parse("$API_URL/medico/${widget.userId}/ubicacion"),
-        headers: {"Content-Type": "application/json"},
-        body: jsonEncode({"lat": pos.latitude, "lng": pos.longitude}),
-      ).timeout(const Duration(seconds: 6));
+      await http
+          .post(
+            Uri.parse("$API_URL/medico/${widget.userId}/ubicacion"),
+            headers: {"Content-Type": "application/json"},
+            body: jsonEncode({"lat": pos.latitude, "lng": pos.longitude}),
+          )
+          .timeout(const Duration(seconds: 6));
 
       debugPrint("📍 Ubicación silenciosa actualizada al abrir app");
     } catch (_) {
@@ -234,19 +236,6 @@ class _InicioScreenState extends State<InicioScreen>
         type: SnackType.error,
       );
       return false;
-    }
-
-    if (Platform.isIOS && permission == LocationPermission.whileInUse) {
-      final alwaysStatus = await ph.Permission.locationAlways.request();
-      if (!alwaysStatus.isGranted) {
-        DocYaSnackbar.show(
-          context,
-          title: "Permiso en segundo plano",
-          message:
-              "En iPhone seleccioná 'Siempre' para recibir consultas con la app bloqueada.",
-          type: SnackType.warning,
-        );
-      }
     }
 
     // 3) 🔥 VALIDACIÓN REAL: ¿hay coordenadas?
@@ -368,7 +357,8 @@ class _InicioScreenState extends State<InicioScreen>
               final gananciasBrutas = (data["ganancias"] ?? 0) as num;
               final profesionalPorcentaje =
                   ((data["profesional_porcentaje"] ?? 80) as num) / 100;
-              totalGanancias = (gananciasBrutas * profesionalPorcentaje).round();
+              totalGanancias =
+                  (gananciasBrutas * profesionalPorcentaje).round();
             }
           });
         }
@@ -696,7 +686,8 @@ class _InicioScreenState extends State<InicioScreen>
                 ActiveConsultationHomeCard(
                   onReingresar: (info) async {
                     final prefs = await SharedPreferences.getInstance();
-                    final medicoId = prefs.getString("medico_id") ?? widget.userId;
+                    final medicoId =
+                        prefs.getString("medico_id") ?? widget.userId;
                     if (!mounted) return;
                     Navigator.of(context).push(
                       buildActiveConsultationRoute(info, medicoId: medicoId),

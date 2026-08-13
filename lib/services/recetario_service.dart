@@ -333,6 +333,9 @@ class RecetarioMedicamento {
   final bool psicofarmaco;
   final bool estupefaciente;
   final bool ventaControlada;
+  final bool tieneCobertura;
+  final bool requiereAprobacion;
+  final double? descuento;
   final double? pvpPami;
   final double? coberturaPct;
   final double? importeAfiliado;
@@ -357,6 +360,9 @@ class RecetarioMedicamento {
     this.psicofarmaco = false,
     this.estupefaciente = false,
     this.ventaControlada = false,
+    this.tieneCobertura = false,
+    this.requiereAprobacion = false,
+    this.descuento,
     this.pvpPami,
     this.coberturaPct,
     this.importeAfiliado,
@@ -421,6 +427,9 @@ class RecetarioMedicamento {
       psicofarmaco: json['psicofarmaco'] == true,
       estupefaciente: json['estupefaciente'] == true,
       ventaControlada: json['ventaControlada'] == true,
+      tieneCobertura: json['tieneCobertura'] == true,
+      requiereAprobacion: json['requiereAprobacion'] == true,
+      descuento: parseNumber(json['descuento']),
       pvpPami: parseNumber(json['pvp_pami']),
       coberturaPct: parseNumber(json['cobertura_pct']),
       importeAfiliado: parseNumber(json['importe_afiliado']),

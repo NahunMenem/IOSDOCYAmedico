@@ -51,14 +51,6 @@
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>
-	DocYa Pro comparte tu ubicación con el paciente durante el viaje a una consulta, incluso si minimizás la app. El seguimiento finaliza cuando llegás o termina la consulta.
-	</string>
-    
-	<key>NSLocationAlwaysUsageDescription</key>
-	<string>DocYa Pro necesita tu ubicación en segundo plano solamente durante el viaje hacia el paciente.</string>
-
 	<key>FirebaseAppDelegateProxyEnabled</key>
 	<true/>
 
@@ -84,11 +76,11 @@
 	<string>DocYa necesita tu ubicación para asignarte consultas médicas cercanas.</string>
 
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>DocYa utiliza tu ubicación para mostrarte pacientes cercanos.</string>
+	<string>DocYa Pro utiliza tu ubicación para asignarte consultas cercanas y compartir el recorrido con el paciente durante un viaje activo. El seguimiento finaliza al llegar o terminar la consulta.</string>
 
 	<!-- Precisión (recomendado para iOS 14+) -->
 	<key>NSLocationAccuracyAuthorizationDescription</key>
-	<string>DocYa necesita ubicación precisa para asignarte consultas médicas cercanas.</string>
+	<string>DocYa Pro necesita ubicación precisa para asignarte consultas cercanas y mostrar correctamente el recorrido durante un viaje activo.</string>
 
 	<!-- (ELIMINADO) NSLocationTemporaryUsageDescriptionDictionary → puede causar rechazo -->
 

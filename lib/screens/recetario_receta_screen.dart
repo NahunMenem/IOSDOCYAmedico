@@ -263,6 +263,33 @@ class _RecetarioRecetaScreenState extends State<RecetarioRecetaScreen> {
     final _kBlue = DocYaColors(isDark).blue;
     final _kText = DocYaColors(isDark).textMain;
     final _kMuted = DocYaColors(isDark).textMuted;
+
+    Widget qbiChip(IconData icon, String label, Color color) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: color.withValues(alpha: 0.28)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: 12),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: GoogleFonts.manrope(
+                color: color,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: _kBg,
       appBar: AppBar(
@@ -421,39 +448,111 @@ class _RecetarioRecetaScreenState extends State<RecetarioRecetaScreen> {
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: DocYaColors(isDark).border),
                       ),
-                      child: Column(
-                        children: _sugerencias.take(4).map((item) {
-                          return InkWell(
-                            onTap: () => _pickMedication(item),
-                            borderRadius: BorderRadius.circular(12),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 11),
-                              child: Row(children: [
-                                Icon(PhosphorIconsRegular.pill,
-                                    color: _kBlue, size: 16),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(item.nombreComercial,
-                                          style: GoogleFonts.manrope(
-                                              color: _kText,
-                                              fontWeight: FontWeight.w700,
-                                              fontSize: 13.5)),
-                                      if (item.principioActivo.isNotEmpty)
-                                        Text(item.principioActivo,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 380),
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: _sugerencias.length,
+                          separatorBuilder: (_, __) => Divider(
+                            height: 1,
+                            color: DocYaColors(isDark).border,
+                          ),
+                          itemBuilder: (context, index) {
+                            final item = _sugerencias[index];
+                            final detalle = [
+                              item.principioActivo,
+                              item.presentacion,
+                              item.forma,
+                              item.concentracion,
+                              item.laboratorio,
+                            ]
+                                .where(
+                                    (value) => (value ?? '').trim().isNotEmpty)
+                                .join(' · ');
+
+                            return InkWell(
+                              onTap: () => _pickMedication(item),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 11),
+                                child: Row(children: [
+                                  Icon(PhosphorIconsRegular.pill,
+                                      color: _kBlue, size: 16),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(item.nombreComercial,
                                             style: GoogleFonts.manrope(
-                                                color: _kMuted, fontSize: 12)),
-                                    ],
+                                                color: _kText,
+                                                fontWeight: FontWeight.w700,
+                                                fontSize: 13.5)),
+                                        if (detalle.isNotEmpty) ...[
+                                          const SizedBox(height: 3),
+                                          Text(detalle,
+                                              style: GoogleFonts.manrope(
+                                                  color: _kMuted,
+                                                  fontSize: 12,
+                                                  height: 1.3)),
+                                        ],
+                                        if (item.regNo != null ||
+                                            item.tieneCobertura ||
+                                            item.requiereAprobacion ||
+                                            (item.descuento ?? 0) > 0 ||
+                                            item.alertas.isNotEmpty) ...[
+                                          const SizedBox(height: 7),
+                                          Wrap(
+                                            spacing: 6,
+                                            runSpacing: 6,
+                                            children: [
+                                              if (item.regNo != null)
+                                                qbiChip(
+                                                  PhosphorIconsRegular
+                                                      .sealCheck,
+                                                  'QBI2 · Reg. N° ${item.regNo}',
+                                                  _kTeal,
+                                                ),
+                                              if (item.tieneCobertura)
+                                                qbiChip(
+                                                  PhosphorIconsRegular
+                                                      .shieldCheck,
+                                                  'Cobertura',
+                                                  const Color(0xFF34D399),
+                                                ),
+                                              if ((item.descuento ?? 0) > 0)
+                                                qbiChip(
+                                                  PhosphorIconsRegular.percent,
+                                                  'Descuento ${item.descuento!.toStringAsFixed(0)}%',
+                                                  const Color(0xFF34D399),
+                                                ),
+                                              if (item.requiereAprobacion)
+                                                qbiChip(
+                                                  PhosphorIconsRegular
+                                                      .warningCircle,
+                                                  'Requiere aprobacion',
+                                                  const Color(0xFFF59E0B),
+                                                ),
+                                              if (item.alertas.isNotEmpty)
+                                                qbiChip(
+                                                  PhosphorIconsRegular
+                                                      .warningCircle,
+                                                  item.alertas.join(' · '),
+                                                  const Color(0xFFF59E0B),
+                                                ),
+                                            ],
+                                          ),
+                                        ],
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              ]),
-                            ),
-                          );
-                        }).toList(),
+                                ]),
+                              ),
+                            );
+                          },
+                        ),
                       ),
                     ),
                   ],
