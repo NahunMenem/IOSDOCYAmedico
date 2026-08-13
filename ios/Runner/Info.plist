@@ -51,6 +51,9 @@
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>DocYa Pro utiliza tu ubicación durante un viaje activo hacia el paciente, incluso si minimizás la aplicación. El seguimiento se comparte con el paciente y finaliza al llegar o terminar la consulta.</string>
+
 	<key>FirebaseAppDelegateProxyEnabled</key>
 	<true/>
 
