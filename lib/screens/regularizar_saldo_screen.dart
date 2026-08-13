@@ -23,15 +23,15 @@ class RegularizarSaldoScreen extends StatelessWidget {
   });
 
   // Colores DocYa Pro — tema oscuro
-  static const _ink = Color(0xFFD3E5EF);       // textMain
-  static const _muted = Color(0xFFBBCAC6);     // textMuted
-  static const _primary = Color(0xFF4FDBC8);   // primary teal
+  static const _ink = Color(0xFFD3E5EF); // textMain
+  static const _muted = Color(0xFFBBCAC6); // textMuted
+  static const _primary = Color(0xFF4FDBC8); // primary teal
   static const _primaryDark = Color(0xFF0F9F95);
   static const _danger = Color(0xFFEF4444);
   static const _warning = Color(0xFFF59E0B);
-  static const _surface = Color(0xFF04151C);   // bgBase
-  static const _cardBg = Color(0xFF0D1E25);    // bgSurface
-  static const _line = Color(0xFF1A3040);      // border dark
+  static const _surface = Color(0xFF04151C); // bgBase
+  static const _cardBg = Color(0xFF0D1E25); // bgSurface
+  static const _line = Color(0xFF1A3040); // border dark
 
   static const _docyaAlias = 'DOCYA.SAS';
   static const _docyaWhatsAppPhone = '5491168700607';
@@ -285,7 +285,8 @@ class RegularizarSaldoScreen extends StatelessWidget {
             number: '1',
             icon: PhosphorIconsRegular.money,
             title: 'Cobras en efectivo',
-            subtitle: 'El paciente te paga la consulta directamente en efectivo.',
+            subtitle:
+                'El paciente te paga la consulta directamente en efectivo.',
             color: _primary,
           ),
           _stepArrow(),
@@ -629,7 +630,8 @@ class RegularizarSaldoScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                const Icon(PhosphorIconsRegular.caretRight, color: _ink, size: 20),
+                const Icon(PhosphorIconsRegular.caretRight,
+                    color: _ink, size: 20),
               ],
             ),
           ),

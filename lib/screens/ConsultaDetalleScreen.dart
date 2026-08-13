@@ -23,6 +23,11 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
   Map<String, dynamic>? _historiaClinica;
   bool _loading = false;
 
+  bool get _tieneReceta => _documentos.any((doc) =>
+      (doc['tipo'] ?? '').toString().toLowerCase().contains('receta'));
+  bool get _tieneCertificado => _documentos.any((doc) =>
+      (doc['tipo'] ?? '').toString().toLowerCase().contains('certificado'));
+
   Color _colorEstado(String estado) {
     switch (estado) {
       case 'finalizada':
@@ -43,11 +48,20 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
   @override
   void initState() {
     super.initState();
-    _verificarArchivos();
+    _cargarDatosClinicos();
+  }
+
+  Future<void> _cargarDatosClinicos() async {
+    setState(() => _loading = true);
+    await Future.wait([
+      _verificarArchivos(),
+      _cargarHistoriaClinica(),
+    ]);
+    if (!mounted) return;
+    setState(() => _loading = false);
   }
 
   Future<void> _verificarArchivos() async {
-    setState(() => _loading = true);
     try {
       final consultaId = int.tryParse((widget.consulta['id'] ?? '').toString());
       final pacienteUuid = (widget.consulta['paciente_uuid'] ?? '').toString();
@@ -110,8 +124,104 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
     } catch (e) {
       debugPrint('Error verificando archivos: $e');
     }
-    if (!mounted) return;
-    setState(() => _loading = false);
+  }
+
+  Future<void> _cargarHistoriaClinica() async {
+    final consultaId = widget.consulta['id']?.toString();
+    if (consultaId == null || consultaId.isEmpty) return;
+
+    try {
+      final res =
+          await http.get(Uri.parse('$API_URL/consultas/$consultaId/nota'));
+      if (res.statusCode != 200) {
+        _historiaClinica = _historiaDesdeConsulta();
+        return;
+      }
+
+      final decoded = jsonDecode(res.body);
+      _historiaClinica =
+          _normalizarHistoria(decoded) ?? _historiaDesdeConsulta();
+    } catch (e) {
+      debugPrint('Error cargando historia clinica: $e');
+      _historiaClinica = _historiaDesdeConsulta();
+    }
+  }
+
+  bool _perteneceAConsulta(Map<dynamic, dynamic> archivo) {
+    final consultaId = widget.consulta['id']?.toString();
+    if (consultaId == null || consultaId.isEmpty) return false;
+
+    final raw = archivo['consulta_id'] ??
+        archivo['consultaId'] ??
+        archivo['id_consulta'] ??
+        (archivo['consulta'] is Map ? archivo['consulta']['id'] : null);
+    return raw != null && raw.toString() == consultaId;
+  }
+
+  String? _extraerUrlDocumento(Map<dynamic, dynamic> archivo) {
+    for (final key in const [
+      'url_html',
+      'html_url',
+      'url',
+      'pdf_url',
+      'archivo_url',
+    ]) {
+      final raw = archivo[key]?.toString().trim();
+      if (raw != null && raw.isNotEmpty) return raw;
+    }
+    return null;
+  }
+
+  String? _tipoDocumento(Map<dynamic, dynamic> archivo, String url) {
+    final raw = (archivo['tipo'] ??
+            archivo['tipo_documento'] ??
+            archivo['categoria'] ??
+            archivo['nombre'] ??
+            '')
+        .toString()
+        .toLowerCase();
+    final source = '$raw ${url.toLowerCase()}';
+    if (source.contains('receta')) return 'receta';
+    if (source.contains('certificado')) return 'certificado';
+    return null;
+  }
+
+  Map<String, dynamic>? _historiaDesdeConsulta() {
+    final raw = widget.consulta['historia_clinica'] ??
+        widget.consulta['historiaClinica'] ??
+        widget.consulta['nota'] ??
+        widget.consulta['nota_clinica'];
+    return _normalizarHistoria(raw);
+  }
+
+  Map<String, dynamic>? _normalizarHistoria(dynamic raw) {
+    if (raw == null) return null;
+    dynamic value = raw;
+    if (value is List && value.isNotEmpty) {
+      value = value.first;
+    }
+    if (value is Map && value['contenido'] != null) {
+      value = value['contenido'];
+    } else if (value is Map && value['nota'] != null) {
+      value = value['nota'];
+      if (value is Map && value['contenido'] != null) {
+        value = value['contenido'];
+      }
+    }
+
+    if (value is String) {
+      if (value.trim().isEmpty) return null;
+      try {
+        value = jsonDecode(value);
+      } catch (_) {
+        return {'observacion': value};
+      }
+    }
+
+    if (value is Map) {
+      return value.map((key, val) => MapEntry(key.toString(), val));
+    }
+    return null;
   }
 
   Future<void> _abrirEnlace(String url) async {
@@ -327,6 +437,11 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
         ),
       ],
     );
+  }
+
+  String _textoHistoria(dynamic value) {
+    final raw = (value ?? '').toString().trim();
+    return raw == 'null' ? '' : raw;
   }
 
   Widget _metaCard({

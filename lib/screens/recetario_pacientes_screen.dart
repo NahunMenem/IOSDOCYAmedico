@@ -19,7 +19,7 @@ InputDecoration _inp(String label, {String? hint}) {
     labelText: label,
     hintText: hint,
     labelStyle: GoogleFonts.manrope(color: t.textMuted),
-    hintStyle: GoogleFonts.manrope(color: t.textMuted.withValues(alpha: 0.7)),
+    hintStyle: GoogleFonts.manrope(color: t.textMuted.withOpacity(0.7)),
     filled: true,
     fillColor: t.input,
     border: OutlineInputBorder(
@@ -783,7 +783,7 @@ class _Chip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: t.textMuted.withValues(alpha: 0.10),
+        color: t.textMuted.withOpacity(0.10),
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: t.border),
       ),
@@ -893,7 +893,7 @@ class _EmptyState extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.all(32),
       child: Column(children: [
-        Icon(icon, size: 48, color: t.textMuted.withValues(alpha: 0.5)),
+        Icon(icon, size: 48, color: t.textMuted.withOpacity(0.5)),
         const SizedBox(height: 16),
         Text(title,
             style: GoogleFonts.manrope(

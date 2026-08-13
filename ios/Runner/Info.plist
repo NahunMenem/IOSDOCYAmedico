@@ -27,6 +27,24 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 
+	<key>GIDClientID</key>
+	<string>327572770521-losn5ls6jvj0fqg8b58sj78fergrmb4h.apps.googleusercontent.com</string>
+
+	<key>GIDServerClientID</key>
+	<string>327572770521-tom99oocat1tcp9pahlejsar4iu62lhg.apps.googleusercontent.com</string>
+
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.327572770521-losn5ls6jvj0fqg8b58sj78fergrmb4h</string>
+			</array>
+		</dict>
+	</array>
+
 	<key>CFBundleShortVersionString</key>
 	<string>$(FLUTTER_BUILD_NAME)</string>
 
@@ -39,7 +57,7 @@
 	</string>
     
 	<key>NSLocationAlwaysUsageDescription</key>
-	<string>DocYa necesita ubicaciÃ³n en segundo plano cuando estÃ¡s disponible para recibir consultas cercanas.</string>
+	<string>DocYa necesita ubicacion en segundo plano cuando estÃ¡s disponible para recibir consultas cercanas.</string>
 
 	<key>FirebaseAppDelegateProxyEnabled</key>
 	<true/>
@@ -86,6 +104,9 @@
 
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>DocYa necesita acceder a tu galería para cargar tus documentos profesionales.</string>
+
+	<key>NSFaceIDUsageDescription</key>
+	<string>DocYa Pro usa Face ID para permitirte ingresar de forma segura con tu sesión guardada.</string>
 
 	<!-- 🔔 NOTIFICACIONES -->
 	<key>NSUserNotificationUsageDescription</key>

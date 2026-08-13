@@ -6,8 +6,8 @@
 import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -105,6 +105,7 @@ class _InicioScreenState extends State<InicioScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _restaurarConsultaActivaSiExiste();
+      _checkNotificationPermission(requestIfNeeded: false);
       _checkLocationPermission();
       _actualizarUbicacionSilenciosa();
     }
@@ -260,7 +261,8 @@ class _InicioScreenState extends State<InicioScreen>
         DocYaSnackbar.show(
           context,
           title: "Permiso en segundo plano",
-          message: "En iPhone seleccioná 'Siempre' para recibir consultas con la app bloqueada.",
+          message:
+              "En iPhone seleccioná 'Siempre' para recibir consultas con la app bloqueada.",
           type: SnackType.warning,
         );
       }
@@ -308,7 +310,6 @@ class _InicioScreenState extends State<InicioScreen>
     });
 
     try {
-      await _iniciarServicioBackground();
       await http.post(
         Uri.parse("$API_URL/medico/${widget.userId}/status"),
         headers: {"Content-Type": "application/json"},
@@ -317,7 +318,6 @@ class _InicioScreenState extends State<InicioScreen>
           "platform": Theme.of(context).platform.name,
         }),
       );
-      _iniciarEnvioUbicacionPeriodico();
     } catch (e) {
       debugPrint("No se pudo reanudar disponibilidad: $e");
     } finally {
@@ -445,10 +445,7 @@ class _InicioScreenState extends State<InicioScreen>
       // 2) Guardar intención
       await _guardarDisponibilidad(true);
 
-      // 3) Iniciar background (abre WS)
-      await _iniciarServicioBackground();
-
-      // 4) ESPERAR STATUS OK
+      // 3) ESPERAR STATUS OK
       bool activado = false;
 
       for (int i = 0; i < 10; i++) {
@@ -474,7 +471,7 @@ class _InicioScreenState extends State<InicioScreen>
         await Future.delayed(const Duration(milliseconds: 500));
       }
 
-      // 5) FALLÓ → rollback limpio
+      // 4) FALLÓ → rollback limpio
       if (!activado) {
         await _guardarDisponibilidad(false);
         setState(() {
@@ -513,19 +510,18 @@ class _InicioScreenState extends State<InicioScreen>
         debugPrint("⚠️ Error guardando ubicación inicial: $e");
       }
 
-      // 6) TODO OK
+      // 5) TODO OK
       setState(() {
         disponible = true;
         _conectando = false;
       });
 
       _pulseController.repeat();
-      _iniciarEnvioUbicacionPeriodico();
 
       DocYaSnackbar.show(
         context,
         title: "🟢 Disponible",
-        message: "Conectado. Podés bloquear el teléfono.",
+        message: "Conectado. Recibirás consultas por notificación.",
         type: SnackType.success,
       );
     } else {
@@ -574,17 +570,28 @@ class _InicioScreenState extends State<InicioScreen>
   // --------------------------------------------------------
   // 🔔 NOTIFICACIONES
   // --------------------------------------------------------
-  bool _isNotifAccepted(ph.PermissionStatus s) =>
-      s.isGranted || s.isLimited || s.isProvisional;
+  bool _isNotifAccepted(AuthorizationStatus s) =>
+      s == AuthorizationStatus.authorized ||
+      s == AuthorizationStatus.provisional;
 
-  Future<void> _checkNotificationPermission() async {
-    var status = await ph.Permission.notification.status;
-    if (!_isNotifAccepted(status) && !status.isPermanentlyDenied) {
-      status = await ph.Permission.notification.request();
+  Future<void> _checkNotificationPermission({
+    bool requestIfNeeded = true,
+  }) async {
+    final messaging = FirebaseMessaging.instance;
+    var settings = await messaging.getNotificationSettings();
+
+    if (requestIfNeeded &&
+        settings.authorizationStatus == AuthorizationStatus.notDetermined) {
+      settings = await messaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
     }
+
     if (!mounted) return;
     setState(() {
-      _notifGranted = _isNotifAccepted(status);
+      _notifGranted = _isNotifAccepted(settings.authorizationStatus);
       _notifChecked = true;
     });
   }

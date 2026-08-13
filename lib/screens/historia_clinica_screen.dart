@@ -185,12 +185,12 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
               Positioned(
                 top: -100,
                 left: -50,
-                child: _ambientGlow(_secondary.withValues(alpha: 0.16), 220),
+                child: _ambientGlow(_secondary.withOpacity(0.16), 220),
               ),
               Positioned(
                 bottom: -120,
                 right: -60,
-                child: _ambientGlow(_accent.withValues(alpha: 0.10), 250),
+                child: _ambientGlow(_accent.withOpacity(0.10), 250),
               ),
               SafeArea(
                 child: SingleChildScrollView(
@@ -389,18 +389,18 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(28),
         gradient: LinearGradient(
-          colors: [_secondary.withValues(alpha: 0.88), const Color(0xFF0A232D)],
+          colors: [_secondary.withOpacity(0.88), const Color(0xFF0A232D)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.24),
+            color: Colors.black.withOpacity(0.24),
             blurRadius: 24,
             offset: const Offset(0, 14),
           ),
         ],
-        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+        border: Border.all(color: Colors.white.withOpacity(0.10)),
       ),
       child: Row(
         children: [
@@ -440,7 +440,7 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
                 Text(
                   'Organizado para cargar rápido durante la visita y que después se lea bien.',
                   style: GoogleFonts.manrope(
-                    color: _textMuted.withValues(alpha: 0.92),
+                    color: _textMuted.withOpacity(0.92),
                     fontSize: 13.2,
                     height: 1.35,
                   ),
@@ -461,9 +461,9 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.07),
+            color: Colors.white.withOpacity(0.07),
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+            border: Border.all(color: Colors.white.withOpacity(0.10)),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -487,8 +487,8 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
                     gradient: LinearGradient(
                       colors: _guardando
                           ? [
-                              Colors.white.withValues(alpha: 0.10),
-                              Colors.white.withValues(alpha: 0.05),
+                              Colors.white.withOpacity(0.10),
+                              Colors.white.withOpacity(0.05),
                             ]
                           : [_secondary, const Color(0xFF08303B)],
                       begin: Alignment.topLeft,
@@ -498,7 +498,7 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
                         ? null
                         : [
                             BoxShadow(
-                              color: _secondary.withValues(alpha: 0.24),
+                              color: _secondary.withOpacity(0.24),
                               blurRadius: 18,
                               offset: const Offset(0, 10),
                             ),
@@ -556,8 +556,8 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
           width: 44,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            color: _primary.withValues(alpha: 0.14),
-            border: Border.all(color: _primary.withValues(alpha: 0.24)),
+            color: _primary.withOpacity(0.14),
+            border: Border.all(color: _primary.withOpacity(0.24)),
           ),
           child: Icon(icon, color: _primary, size: 22),
         ),
@@ -627,15 +627,15 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
         labelText: label,
         hintText: hint,
         hintStyle:
-            GoogleFonts.manrope(color: _textMuted.withValues(alpha: 0.55)),
+            GoogleFonts.manrope(color: _textMuted.withOpacity(0.55)),
         labelStyle: GoogleFonts.manrope(color: _textMuted),
         filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.05),
+        fillColor: Colors.white.withOpacity(0.05),
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+          borderSide: BorderSide(color: Colors.white.withOpacity(0.08)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
@@ -662,12 +662,12 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
           width: double.infinity,
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.07),
+            color: Colors.white.withOpacity(0.07),
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+            border: Border.all(color: Colors.white.withOpacity(0.10)),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.14),
+                color: Colors.black.withOpacity(0.14),
                 blurRadius: 20,
                 offset: const Offset(0, 10),
               ),

@@ -9,6 +9,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import '../globals.dart';
 import 'certificado_screen.dart';
@@ -83,11 +84,26 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     return partes.join(' - ');
   }
 
+  PlatformWebViewControllerCreationParams _webViewCreationParams() {
+    if (WebViewPlatform.instance is WebKitWebViewPlatform) {
+      return WebKitWebViewControllerCreationParams(
+        allowsInlineMediaPlayback: true,
+        mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{},
+      );
+    }
+    return const PlatformWebViewControllerCreationParams();
+  }
+
   @override
   void initState() {
     super.initState();
     _marcarInicio();
-    _controller = WebViewController()
+    _controller = WebViewController.fromPlatformCreationParams(
+      _webViewCreationParams(),
+      onPermissionRequest: (request) {
+        request.grant();
+      },
+    )
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
         NavigationDelegate(

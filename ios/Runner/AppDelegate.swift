@@ -38,9 +38,6 @@ import GoogleMaps   // 👈
     application.registerForRemoteNotifications()
 
     // 🔗 Plugins Flutter
-    SwiftFlutterBackgroundServicePlugin.setPluginRegistrantCallback { registry in
-      GeneratedPluginRegistrant.register(with: registry)
-    }
     GeneratedPluginRegistrant.register(with: self)
     application.setMinimumBackgroundFetchInterval(UIApplication.backgroundFetchIntervalMinimum)
 

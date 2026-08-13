@@ -304,8 +304,8 @@ class _RecetaScreenState extends State<RecetaScreen> {
     try {
       final resultado =
           await RecetarioService.instance.emitirRecetaDesdeConsulta(
-        pacienteUuid: widget.pacienteUuid,
         consultaId: widget.consultaId,
+        pacienteUuid: widget.pacienteUuid,
         diagnostico: _diagnosticoCtrl.text.trim(),
         obraSocial: _obraSocialCtrl.text.trim(),
         plan: _planCtrl.text.trim(),

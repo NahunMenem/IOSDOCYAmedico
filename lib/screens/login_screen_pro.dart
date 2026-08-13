@@ -8,6 +8,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:http/http.dart' as http;
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:local_auth/local_auth.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../widgets/docya_snackbar.dart';
 import '../globals.dart';
@@ -37,7 +38,9 @@ class _LoginScreenProState extends State<LoginScreenPro>
   final _formKey = GlobalKey<FormState>();
   bool _loading = false;
   bool _showPassword = false;
+  bool _faceIdAvailable = false;
   final _auth = AuthService();
+  final _localAuth = LocalAuthentication();
 
   late AnimationController _controller;
   late Animation<double> _fadeAnim;
@@ -62,6 +65,7 @@ class _LoginScreenProState extends State<LoginScreenPro>
       CurvedAnimation(parent: _controller, curve: Curves.easeOut),
     );
     _controller.forward();
+    _checkFaceIdAvailability();
   }
 
   @override
@@ -88,6 +92,24 @@ class _LoginScreenProState extends State<LoginScreenPro>
     await prefs.setString("medico_id", medicoId);
     await prefs.setString("medico_nombre", nombre);
     await prefs.setString("medico_tipo", tipo);
+  }
+
+  Future<void> _checkFaceIdAvailability() async {
+    if (!Platform.isIOS) return;
+
+    try {
+      final supported = await _localAuth.isDeviceSupported();
+      final canCheck = await _localAuth.canCheckBiometrics;
+      final biometrics = await _localAuth.getAvailableBiometrics();
+
+      if (!mounted) return;
+      setState(() {
+        _faceIdAvailable =
+            supported && canCheck && biometrics.contains(BiometricType.face);
+      });
+    } catch (e) {
+      debugPrint("⚠️ Face ID no disponible: $e");
+    }
   }
 
   Future<bool> _restaurarConsultaActiva(String medicoId) async {
@@ -346,6 +368,55 @@ class _LoginScreenProState extends State<LoginScreenPro>
     await _finishSuccessfulLogin(loginData);
   }
 
+  Future<void> _submitFaceId() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString("auth_token_medico") ?? "";
+    final medicoId = prefs.getString("medico_id") ?? "";
+    final nombre = prefs.getString("medico_nombre") ?? "Profesional";
+    final tipo = prefs.getString("medico_tipo") ?? "medico";
+
+    if (token.isEmpty || medicoId.isEmpty) {
+      if (!mounted) return;
+      DocYaSnackbar.show(
+        context,
+        title: "Face ID no configurado",
+        message: "Primero iniciá sesión una vez con tus datos.",
+        type: SnackType.warning,
+      );
+      return;
+    }
+
+    try {
+      setState(() => _loading = true);
+      final authenticated = await _localAuth.authenticate(
+        localizedReason: "Usá Face ID para ingresar a DocYa Pro.",
+        options: const AuthenticationOptions(
+          biometricOnly: true,
+          stickyAuth: true,
+        ),
+      );
+      setState(() => _loading = false);
+
+      if (!mounted || !authenticated) return;
+
+      await _finishSuccessfulLogin({
+        "access_token": token,
+        "medico_id": medicoId,
+        "full_name": nombre,
+        "tipo": tipo,
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      DocYaSnackbar.show(
+        context,
+        title: "Face ID no disponible",
+        message: "No se pudo validar tu identidad con Face ID.",
+        type: SnackType.error,
+      );
+    }
+  }
+
   // ==================================================
   // 🔑 RECUPERAR CONTRASEÑA (SIN CAMBIOS)
   // ==================================================
@@ -553,6 +624,10 @@ class _LoginScreenProState extends State<LoginScreenPro>
                           ),
                           const SizedBox(height: 20),
                           _buildLoginButton(kPrimary),
+                          if (_faceIdAvailable) ...[
+                            const SizedBox(height: 12),
+                            _buildFaceIdButton(),
+                          ],
                           const SizedBox(height: 14),
                           _buildGoogleButton(),
                           if (Platform.isIOS) ...[
@@ -655,6 +730,34 @@ class _LoginScreenProState extends State<LoginScreenPro>
                     ),
                   ),
           ),
+        ),
+      );
+
+  Widget _buildFaceIdButton() => OutlinedButton(
+        onPressed: _loading ? null : _submitFaceId,
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(double.infinity, 54),
+          side: BorderSide(color: ProPalette.primary.withOpacity(0.45)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          backgroundColor: ProPalette.primary.withOpacity(0.08),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(PhosphorIconsRegular.fingerprint,
+                color: ProPalette.primary, size: 22),
+            const SizedBox(width: 10),
+            Text(
+              "Ingresar con Face ID",
+              style: GoogleFonts.manrope(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+                fontSize: 15,
+              ),
+            ),
+          ],
         ),
       );
 

@@ -352,8 +352,8 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
     try {
       final resultado =
           await RecetarioService.instance.emitirCertificadoDesdeConsulta(
-        pacienteUuid: widget.pacienteUuid,
         consultaId: widget.consultaId,
+        pacienteUuid: widget.pacienteUuid,
         tipoCertificado: _selectedTemplate.id,
         diagnostico: _diagnosticoCtrl.text.trim(),
         reposoDias: int.tryParse(_reposoCtrl.text.trim()),
@@ -425,12 +425,12 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
               Positioned(
                 top: -90,
                 left: -40,
-                child: _ambientGlow(_secondary.withValues(alpha: 0.14), 220),
+                child: _ambientGlow(_secondary.withOpacity(0.14), 220),
               ),
               Positioned(
                 bottom: -110,
                 right: -50,
-                child: _ambientGlow(_accent.withValues(alpha: 0.10), 250),
+                child: _ambientGlow(_accent.withOpacity(0.10), 250),
               ),
               SafeArea(
                 child: SingleChildScrollView(
@@ -530,9 +530,9 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
                               width: 44,
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(14),
-                                color: _primary.withValues(alpha: 0.14),
+                                color: _primary.withOpacity(0.14),
                                 border: Border.all(
-                                    color: _primary.withValues(alpha: 0.22)),
+                                    color: _primary.withOpacity(0.22)),
                               ),
                               child: Icon(
                                 PhosphorIconsRegular.sealCheck,
@@ -611,7 +611,7 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
         borderRadius: BorderRadius.circular(28),
         gradient: LinearGradient(
           colors: [
-            _secondary.withValues(alpha: 0.88),
+            _secondary.withOpacity(0.88),
             const Color(0xFF0A232D),
           ],
           begin: Alignment.topLeft,
@@ -619,12 +619,12 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.24),
+            color: Colors.black.withOpacity(0.24),
             blurRadius: 24,
             offset: const Offset(0, 14),
           ),
         ],
-        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+        border: Border.all(color: Colors.white.withOpacity(0.10)),
       ),
       child: Row(
         children: [
@@ -664,7 +664,7 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
                 Text(
                   template.subtitle,
                   style: GoogleFonts.manrope(
-                    color: _textMuted.withValues(alpha: 0.92),
+                    color: _textMuted.withOpacity(0.92),
                     fontSize: 13.2,
                     height: 1.35,
                   ),
@@ -696,20 +696,20 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
           gradient: LinearGradient(
             colors: selected
                 ? [
-                    _secondary.withValues(alpha: 0.26),
-                    Colors.white.withValues(alpha: 0.06),
+                    _secondary.withOpacity(0.26),
+                    Colors.white.withOpacity(0.06),
                   ]
                 : [
-                    Colors.white.withValues(alpha: 0.05),
-                    Colors.white.withValues(alpha: 0.03),
+                    Colors.white.withOpacity(0.05),
+                    Colors.white.withOpacity(0.03),
                   ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
           border: Border.all(
             color: selected
-                ? _accent.withValues(alpha: 0.68)
-                : Colors.white.withValues(alpha: 0.10),
+                ? _accent.withOpacity(0.68)
+                : Colors.white.withOpacity(0.10),
             width: selected ? 1.4 : 1,
           ),
         ),
@@ -721,7 +721,7 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
               width: 46,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
-                color: _primary.withValues(alpha: selected ? 0.24 : 0.12),
+                color: _primary.withOpacity(selected ? 0.24 : 0.12),
               ),
               child: Icon(template.icon, color: _primary, size: 22),
             ),
@@ -755,7 +755,7 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
               selected
                   ? PhosphorIconsFill.checkCircle
                   : PhosphorIconsRegular.circle,
-              color: selected ? _accent : _textMuted.withValues(alpha: 0.8),
+              color: selected ? _accent : _textMuted.withOpacity(0.8),
               size: 20,
             ),
           ],
@@ -772,9 +772,9 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.07),
+            color: Colors.white.withOpacity(0.07),
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+            border: Border.all(color: Colors.white.withOpacity(0.10)),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -819,8 +819,8 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
           width: 44,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            color: _primary.withValues(alpha: 0.14),
-            border: Border.all(color: _primary.withValues(alpha: 0.24)),
+            color: _primary.withOpacity(0.14),
+            border: Border.all(color: _primary.withOpacity(0.24)),
           ),
           child: Icon(icon, color: _primary, size: 22),
         ),
@@ -891,16 +891,15 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
-        hintStyle:
-            GoogleFonts.manrope(color: _textMuted.withValues(alpha: 0.55)),
+        hintStyle: GoogleFonts.manrope(color: _textMuted.withOpacity(0.55)),
         labelStyle: GoogleFonts.manrope(color: _textMuted),
         filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.05),
+        fillColor: Colors.white.withOpacity(0.05),
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+          borderSide: BorderSide(color: Colors.white.withOpacity(0.08)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
@@ -919,12 +918,12 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
           width: double.infinity,
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.07),
+            color: Colors.white.withOpacity(0.07),
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+            border: Border.all(color: Colors.white.withOpacity(0.10)),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.14),
+                color: Colors.black.withOpacity(0.14),
                 blurRadius: 20,
                 offset: const Offset(0, 10),
               ),
@@ -952,8 +951,8 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
           gradient: LinearGradient(
             colors: onTap == null
                 ? [
-                    Colors.white.withValues(alpha: 0.10),
-                    Colors.white.withValues(alpha: 0.05),
+                    Colors.white.withOpacity(0.10),
+                    Colors.white.withOpacity(0.05),
                   ]
                 : [_secondary, const Color(0xFF08303B)],
             begin: Alignment.topLeft,
@@ -963,7 +962,7 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
               ? null
               : [
                   BoxShadow(
-                    color: _secondary.withValues(alpha: 0.24),
+                    color: _secondary.withOpacity(0.24),
                     blurRadius: 18,
                     offset: const Offset(0, 10),
                   ),

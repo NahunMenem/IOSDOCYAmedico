@@ -210,6 +210,8 @@ class RecetarioCertificadoResumen {
   final String? fecha;
   final String paciente;
   final String documento;
+  final String? htmlUrl;
+  final String? pdfUrl;
 
   const RecetarioCertificadoResumen({
     required this.id,
@@ -220,6 +222,8 @@ class RecetarioCertificadoResumen {
     this.fecha,
     required this.paciente,
     required this.documento,
+    this.htmlUrl,
+    this.pdfUrl,
   });
 
   factory RecetarioCertificadoResumen.fromJson(Map<String, dynamic> json) {
@@ -239,6 +243,8 @@ class RecetarioCertificadoResumen {
       fecha: clean(json['fecha']),
       paciente: (json['paciente'] ?? 'Paciente').toString(),
       documento: (json['documento'] ?? '-').toString(),
+      htmlUrl: clean(json['url_html']),
+      pdfUrl: clean(json['pdf_url']),
     );
   }
 }
@@ -958,8 +964,8 @@ class RecetarioService {
   }
 
   Future<RecetarioDocumentoEmitido> emitirCertificadoDesdeConsulta({
-    required String pacienteUuid,
     required int consultaId,
+    required String pacienteUuid,
     required String tipoCertificado,
     required String diagnostico,
     required int? reposoDias,
@@ -1062,8 +1068,8 @@ class RecetarioService {
   }
 
   Future<RecetarioDocumentoEmitido> emitirRecetaDesdeConsulta({
-    required String pacienteUuid,
     required int consultaId,
+    required String pacienteUuid,
     required String diagnostico,
     required String obraSocial,
     required String plan,

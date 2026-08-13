@@ -115,7 +115,7 @@ InputDecoration _inp(String label, {String? hint}) {
     labelText: label,
     hintText: hint,
     labelStyle: GoogleFonts.manrope(color: t.textMuted),
-    hintStyle: GoogleFonts.manrope(color: t.textMuted.withValues(alpha: 0.7)),
+    hintStyle: GoogleFonts.manrope(color: t.textMuted.withOpacity(0.7)),
     filled: true,
     fillColor: t.input,
     border: OutlineInputBorder(

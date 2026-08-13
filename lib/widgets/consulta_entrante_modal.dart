@@ -408,7 +408,7 @@ Future<bool?> mostrarConsultaEntrante(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(28),
                       border: Border.all(
-                        color: const Color(0xFF14B8A6).withValues(alpha: 0.18),
+                        color: const Color(0xFF14B8A6).withOpacity(0.18),
                       ),
                       boxShadow: const [
                         BoxShadow(

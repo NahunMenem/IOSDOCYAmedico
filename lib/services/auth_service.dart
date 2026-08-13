@@ -13,9 +13,13 @@ class AuthService {
 
   static const String googleServerClientId = String.fromEnvironment(
     'DOCYA_PRO_GOOGLE_SERVER_CLIENT_ID',
+    defaultValue:
+        '327572770521-tom99oocat1tcp9pahlejsar4iu62lhg.apps.googleusercontent.com',
   );
   static const String googleIosClientId = String.fromEnvironment(
     'DOCYA_PRO_GOOGLE_IOS_CLIENT_ID',
+    defaultValue:
+        '327572770521-losn5ls6jvj0fqg8b58sj78fergrmb4h.apps.googleusercontent.com',
   );
 
   Future<void> saveToken(String key, String token) async {
@@ -79,14 +83,6 @@ class AuthService {
 
   Future<Map<String, dynamic>?> loginMedicoWithGoogle() async {
     try {
-      if (googleServerClientId.isEmpty) {
-        return {
-          'ok': false,
-          'detail':
-              'Falta configurar DOCYA_PRO_GOOGLE_SERVER_CLIENT_ID para Google Sign-In en DocYa Pro.',
-        };
-      }
-
       final googleSignIn = GoogleSignIn(
         scopes: const ['email', 'profile'],
         serverClientId: googleServerClientId,

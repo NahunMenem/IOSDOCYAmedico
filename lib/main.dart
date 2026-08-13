@@ -210,11 +210,13 @@ class NotificationService {
     final service = getBackgroundServiceInstance();
     service.on("consulta_nueva").listen((data) {
       debugPrint("📩 Evento consulta_nueva desde background service: $data");
+      if (data == null) return;
+      final consultaData = Map<String, dynamic>.from(data);
 
       // Registrar el callback ANTES de cualquier await para no perder
       // el frame en el que se renderiza la pantalla al volver de background.
       WidgetsBinding.instance.addPostFrameCallback((_) async {
-        if (await _debeIgnorarConsultaNueva(Map<String, dynamic>.from(data))) {
+        if (await _debeIgnorarConsultaNueva(consultaData)) {
           return;
         }
         final prefs = await SharedPreferences.getInstance();
@@ -225,7 +227,7 @@ class NotificationService {
         }
         _mostrarModalConReintentos(
           profesionalId,
-          consultaData: Map<String, dynamic>.from(data),
+          consultaData: consultaData,
         );
       });
     });
