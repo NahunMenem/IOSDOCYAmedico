@@ -171,6 +171,28 @@ class _RecetarioCertificadoScreenState
 
   TextEditingController _ctrl(String key) => _fieldControllers[key]!;
 
+  Future<void> _pickDate(_CertField field) async {
+    FocusScope.of(context).unfocus();
+    final controller = _ctrl(field.key);
+    final now = DateTime.now();
+    final currentValue = DateTime.tryParse(controller.text.trim());
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: currentValue ?? now,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(now.year + 10, 12, 31),
+      helpText: 'Seleccionar ${field.label.toLowerCase()}',
+      cancelText: 'Cancelar',
+      confirmText: 'Elegir',
+    );
+    if (picked == null) return;
+
+    controller.text =
+        '${picked.year.toString().padLeft(4, '0')}-'
+        '${picked.month.toString().padLeft(2, '0')}-'
+        '${picked.day.toString().padLeft(2, '0')}';
+  }
+
   Future<void> _emitir() async {
     for (final field in _template.fields) {
       if (field.required && _ctrl(field.key).text.trim().isEmpty) {
@@ -245,8 +267,12 @@ class _RecetarioCertificadoScreenState
       );
     }
 
+    final isDate = field.type == _CertFieldType.date;
     return TextField(
       controller: _ctrl(field.key),
+      readOnly: isDate,
+      showCursor: !isDate,
+      onTap: isDate ? () => _pickDate(field) : null,
       maxLines: field.type == _CertFieldType.textarea ? 4 : 1,
       keyboardType: field.type == _CertFieldType.number
           ? TextInputType.number
@@ -254,7 +280,13 @@ class _RecetarioCertificadoScreenState
       style: GoogleFonts.manrope(color: t.textMain),
       decoration: _inp(
         field.label,
-        hint: field.placeholder.isEmpty ? null : field.placeholder,
+        hint: isDate
+            ? 'Tocá para seleccionar'
+            : (field.placeholder.isEmpty ? null : field.placeholder),
+      ).copyWith(
+        suffixIcon: isDate
+            ? Icon(PhosphorIconsRegular.calendarBlank, color: t.teal)
+            : null,
       ),
     );
   }
