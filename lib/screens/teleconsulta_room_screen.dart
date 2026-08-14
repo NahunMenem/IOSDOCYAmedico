@@ -62,6 +62,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
   late final WebViewController _controller;
   Timer? _statusPoller;
   bool _loading = true;
+  bool _permissionsBlocked = false;
   bool _finalizando = false;
   bool _cerrada = false;
 
@@ -148,16 +149,93 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
   }
 
   Future<void> _requestPermissionsAndLoad() async {
-    final statuses = await [Permission.camera, Permission.microphone].request();
-    final cameraGranted = statuses[Permission.camera]?.isGranted ?? false;
-    final micGranted = statuses[Permission.microphone]?.isGranted ?? false;
-    if (!cameraGranted || !micGranted) {
-      await openAppSettings();
-      return;
-    }
     if (mounted) {
-      _controller.loadRequest(Uri.parse(widget.roomUrl));
+      setState(() {
+        _loading = true;
+        _permissionsBlocked = false;
+      });
     }
+
+    try {
+      final statuses =
+          await [Permission.camera, Permission.microphone].request();
+      final cameraGranted = statuses[Permission.camera]?.isGranted ?? false;
+      final micGranted = statuses[Permission.microphone]?.isGranted ?? false;
+      if (!cameraGranted || !micGranted) {
+        if (mounted) {
+          setState(() {
+            _loading = false;
+            _permissionsBlocked = true;
+          });
+        }
+        return;
+      }
+      if (mounted) {
+        await _controller.loadRequest(Uri.parse(widget.roomUrl));
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _permissionsBlocked = true;
+        });
+      }
+    }
+  }
+
+  Widget _permissionRequired() {
+    return Container(
+      color: _bgBase,
+      padding: const EdgeInsets.all(28),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              PhosphorIconsFill.videoCamera,
+              color: _primary,
+              size: 52,
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Necesitamos cámara y micrófono',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.manrope(
+                color: _textMain,
+                fontSize: 20,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Permitilos para ingresar a la videollamada. La consulta seguirá activa mientras configurás los permisos.',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.manrope(
+                color: const Color(0xFF9FB6BD),
+                fontSize: 14,
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 22),
+            FilledButton.icon(
+              onPressed: _requestPermissionsAndLoad,
+              icon: const Icon(PhosphorIconsBold.checkCircle),
+              label: const Text('Permitir y volver a intentar'),
+              style: FilledButton.styleFrom(
+                backgroundColor: _primary,
+                foregroundColor: _textDark,
+                minimumSize: const Size(double.infinity, 52),
+              ),
+            ),
+            const SizedBox(height: 10),
+            const TextButton(
+              onPressed: openAppSettings,
+              child: Text('Abrir ajustes de la aplicación'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _marcarInicio() async {
@@ -555,7 +633,9 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
           child: Stack(
             children: [
               Positioned.fill(child: WebViewWidget(controller: _controller)),
-              if (!_loading && !_finalizando)
+              if (_permissionsBlocked)
+                Positioned.fill(child: _permissionRequired()),
+              if (!_loading && !_permissionsBlocked && !_finalizando)
                 Positioned(
                   left: 16,
                   bottom: 18,
@@ -583,7 +663,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                     ),
                   ),
                 ),
-              if (!_loading && !_finalizando)
+              if (!_loading && !_permissionsBlocked && !_finalizando)
                 Positioned(
                   right: 16,
                   bottom: 18,

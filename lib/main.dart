@@ -170,19 +170,13 @@ class _DocYaAppState extends State<DocYaApp> with WidgetsBindingObserver {
       darkTheme: DocYaTheme.dark,
       themeMode: ThemeMode.dark,
       home: const SplashPro(),
-      // Barra global "consulta activa": vive por encima de cualquier
-      // pantalla, alimentada por ActiveConsultationService. No depende de
-      // que ninguna pantalla en particular la monte.
+      // La barra reserva su propio espacio para no tapar acciones, chats ni
+      // controles de la consulta en ninguna pantalla.
       builder: (context, child) {
-        return Stack(
+        return Column(
           children: [
-            if (child != null) child,
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: ActiveConsultationBar(onTap: reingresarConsultaActivaPro),
-            ),
+            if (child != null) Expanded(child: child),
+            const ActiveConsultationBar(onTap: reingresarConsultaActivaPro),
           ],
         );
       },
