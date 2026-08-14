@@ -56,12 +56,48 @@ const _templates = <_CertTemplate>[
     accent: Color(0xFF14B8A6),
     requiresDiagnostico: true,
     fields: [
-      _CertField(key: 'presentar_ante', label: 'Presentar ante', placeholder: 'Empresa / empleador / organismo', required: true),
-      _CertField(key: 'tipo_indicacion', label: 'Tipo de indicación', placeholder: '', type: _CertFieldType.select, required: true, options: ['ausencia laboral justificada', 'reposo domiciliario absoluto', 'reposo relativo', 'reducción de tareas']),
-      _CertField(key: 'dias_indicados', label: 'Días indicados', placeholder: '3', type: _CertFieldType.number, required: true),
-      _CertField(key: 'fecha_inicio', label: 'Fecha inicio', placeholder: 'YYYY-MM-DD', type: _CertFieldType.date, required: true),
-      _CertField(key: 'fecha_fin', label: 'Fecha fin', placeholder: 'YYYY-MM-DD', type: _CertFieldType.date, required: true),
-      _CertField(key: 'tratamiento_indicacion', label: 'Tratamiento e indicacion de reposo laboral', placeholder: 'Reposo laboral indicado, tratamiento y aclaraciones clinicas', type: _CertFieldType.textarea, required: true),
+      _CertField(
+          key: 'presentar_ante',
+          label: 'Presentar ante',
+          placeholder: 'Empresa / empleador / organismo',
+          required: true),
+      _CertField(
+          key: 'tipo_indicacion',
+          label: 'Tipo de indicación',
+          placeholder: '',
+          type: _CertFieldType.select,
+          required: true,
+          options: [
+            'ausencia laboral justificada',
+            'reposo domiciliario absoluto',
+            'reposo relativo',
+            'reducción de tareas'
+          ]),
+      _CertField(
+          key: 'dias_indicados',
+          label: 'Días indicados',
+          placeholder: '3',
+          type: _CertFieldType.number,
+          required: true),
+      _CertField(
+          key: 'fecha_inicio',
+          label: 'Fecha inicio',
+          placeholder: 'YYYY-MM-DD',
+          type: _CertFieldType.date,
+          required: true),
+      _CertField(
+          key: 'fecha_fin',
+          label: 'Fecha fin',
+          placeholder: 'YYYY-MM-DD',
+          type: _CertFieldType.date,
+          required: true),
+      _CertField(
+          key: 'tratamiento_indicacion',
+          label: 'Tratamiento e indicacion de reposo laboral',
+          placeholder:
+              'Reposo laboral indicado, tratamiento y aclaraciones clinicas',
+          type: _CertFieldType.textarea,
+          required: true),
     ],
   ),
   _CertTemplate(
@@ -72,11 +108,34 @@ const _templates = <_CertTemplate>[
     accent: Color(0xFF0EA5E9),
     requiresDiagnostico: true,
     fields: [
-      _CertField(key: 'responsable', label: 'Padre, madre o tutor', placeholder: 'Nombre del responsable', required: true),
-      _CertField(key: 'institucion', label: 'Institución educativa', placeholder: 'Nombre de la escuela / jardín', required: true),
-      _CertField(key: 'fecha_desde', label: 'Desde', placeholder: 'YYYY-MM-DD', type: _CertFieldType.date, required: true),
-      _CertField(key: 'fecha_hasta', label: 'Hasta', placeholder: 'YYYY-MM-DD', type: _CertFieldType.date, required: true),
-      _CertField(key: 'dias_habiles', label: 'Días hábiles', placeholder: '2', type: _CertFieldType.number, required: true),
+      _CertField(
+          key: 'responsable',
+          label: 'Padre, madre o tutor',
+          placeholder: 'Nombre del responsable',
+          required: true),
+      _CertField(
+          key: 'institucion',
+          label: 'Institución educativa',
+          placeholder: 'Nombre de la escuela / jardín',
+          required: true),
+      _CertField(
+          key: 'fecha_desde',
+          label: 'Desde',
+          placeholder: 'YYYY-MM-DD',
+          type: _CertFieldType.date,
+          required: true),
+      _CertField(
+          key: 'fecha_hasta',
+          label: 'Hasta',
+          placeholder: 'YYYY-MM-DD',
+          type: _CertFieldType.date,
+          required: true),
+      _CertField(
+          key: 'dias_habiles',
+          label: 'Días hábiles',
+          placeholder: '2',
+          type: _CertFieldType.number,
+          required: true),
     ],
   ),
   _CertTemplate(
@@ -86,10 +145,29 @@ const _templates = <_CertTemplate>[
     icon: PhosphorIconsRegular.stethoscope,
     accent: Color(0xFF22C55E),
     fields: [
-      _CertField(key: 'fecha_asistencia', label: 'Fecha de atención', placeholder: 'YYYY-MM-DD', type: _CertFieldType.date, required: true),
-      _CertField(key: 'hora_asistencia', label: 'Hora', placeholder: 'HH:MM', type: _CertFieldType.time, required: true),
-      _CertField(key: 'duracion_minutos', label: 'Duración en minutos', placeholder: '30', type: _CertFieldType.number, required: true),
-      _CertField(key: 'motivo_consulta', label: 'Motivo de consulta', placeholder: 'Control clínico / seguimiento / síntomas', required: true),
+      _CertField(
+          key: 'fecha_asistencia',
+          label: 'Fecha de atención',
+          placeholder: 'YYYY-MM-DD',
+          type: _CertFieldType.date,
+          required: true),
+      _CertField(
+          key: 'hora_asistencia',
+          label: 'Hora',
+          placeholder: 'HH:MM',
+          type: _CertFieldType.time,
+          required: true),
+      _CertField(
+          key: 'duracion_minutos',
+          label: 'Duración en minutos',
+          placeholder: '30',
+          type: _CertFieldType.number,
+          required: true),
+      _CertField(
+          key: 'motivo_consulta',
+          label: 'Motivo de consulta',
+          placeholder: 'Control clínico / seguimiento / síntomas',
+          required: true),
     ],
   ),
   _CertTemplate(
@@ -100,11 +178,38 @@ const _templates = <_CertTemplate>[
     accent: Color(0xFFF59E0B),
     requiresDiagnostico: true,
     fields: [
-      _CertField(key: 'tipo_reposo', label: 'Tipo de reposo', placeholder: '', type: _CertFieldType.select, required: true, options: ['absoluto', 'relativo', 'en cama']),
-      _CertField(key: 'dias_indicados', label: 'Días indicados', placeholder: '4', type: _CertFieldType.number, required: true),
-      _CertField(key: 'fecha_inicio', label: 'Fecha inicio', placeholder: 'YYYY-MM-DD', type: _CertFieldType.date, required: true),
-      _CertField(key: 'fecha_fin', label: 'Fecha fin', placeholder: 'YYYY-MM-DD', type: _CertFieldType.date, required: true),
-      _CertField(key: 'tratamiento_indicacion', label: 'Tratamiento e indicacion de reposo', placeholder: 'Reposo, tratamiento indicado, signos de alarma y control', type: _CertFieldType.textarea, required: true),
+      _CertField(
+          key: 'tipo_reposo',
+          label: 'Tipo de reposo',
+          placeholder: '',
+          type: _CertFieldType.select,
+          required: true,
+          options: ['absoluto', 'relativo', 'en cama']),
+      _CertField(
+          key: 'dias_indicados',
+          label: 'Días indicados',
+          placeholder: '4',
+          type: _CertFieldType.number,
+          required: true),
+      _CertField(
+          key: 'fecha_inicio',
+          label: 'Fecha inicio',
+          placeholder: 'YYYY-MM-DD',
+          type: _CertFieldType.date,
+          required: true),
+      _CertField(
+          key: 'fecha_fin',
+          label: 'Fecha fin',
+          placeholder: 'YYYY-MM-DD',
+          type: _CertFieldType.date,
+          required: true),
+      _CertField(
+          key: 'tratamiento_indicacion',
+          label: 'Tratamiento e indicacion de reposo',
+          placeholder:
+              'Reposo, tratamiento indicado, signos de alarma y control',
+          type: _CertFieldType.textarea,
+          required: true),
     ],
   ),
 ];
@@ -150,15 +255,13 @@ class _RecetarioCertificadoScreenState
   final _obsCtrl = TextEditingController();
   final Map<String, TextEditingController> _fieldControllers = {
     for (final template in _templates)
-      for (final field in template.fields)
-        field.key: TextEditingController(),
+      for (final field in template.fields) field.key: TextEditingController(),
   };
 
   String _tipo = 'ausentismo_laboral';
   bool _saving = false;
 
-  _CertTemplate get _template =>
-      _templates.firstWhere((t) => t.id == _tipo);
+  _CertTemplate get _template => _templates.firstWhere((t) => t.id == _tipo);
 
   @override
   void dispose() {
@@ -171,6 +274,27 @@ class _RecetarioCertificadoScreenState
 
   TextEditingController _ctrl(String key) => _fieldControllers[key]!;
 
+  Future<void> _pickDate(_CertField field) async {
+    FocusScope.of(context).unfocus();
+    final controller = _ctrl(field.key);
+    final now = DateTime.now();
+    final currentValue = DateTime.tryParse(controller.text.trim());
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: currentValue ?? now,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(now.year + 10, 12, 31),
+      helpText: 'Seleccionar ${field.label.toLowerCase()}',
+      cancelText: 'Cancelar',
+      confirmText: 'Elegir',
+    );
+    if (picked == null) return;
+
+    controller.text = '${picked.year.toString().padLeft(4, '0')}-'
+        '${picked.month.toString().padLeft(2, '0')}-'
+        '${picked.day.toString().padLeft(2, '0')}';
+  }
+
   Future<void> _emitir() async {
     for (final field in _template.fields) {
       if (field.required && _ctrl(field.key).text.trim().isEmpty) {
@@ -182,8 +306,7 @@ class _RecetarioCertificadoScreenState
       }
     }
 
-    if (_template.requiresDiagnostico &&
-        _diagnosticoCtrl.text.trim().isEmpty) {
+    if (_template.requiresDiagnostico && _diagnosticoCtrl.text.trim().isEmpty) {
       DocYaSnackbar.show(context,
           title: 'Certificado',
           message: 'Este tipo requiere diagnóstico.',
@@ -238,15 +361,18 @@ class _RecetarioCertificadoScreenState
         style: GoogleFonts.manrope(color: t.textMain),
         decoration: _inp(field.label),
         items: field.options
-            .map((item) =>
-                DropdownMenuItem(value: item, child: Text(item)))
+            .map((item) => DropdownMenuItem(value: item, child: Text(item)))
             .toList(),
         onChanged: (v) => _ctrl(field.key).text = v ?? '',
       );
     }
 
+    final isDate = field.type == _CertFieldType.date;
     return TextField(
       controller: _ctrl(field.key),
+      readOnly: isDate,
+      showCursor: !isDate,
+      onTap: isDate ? () => _pickDate(field) : null,
       maxLines: field.type == _CertFieldType.textarea ? 4 : 1,
       keyboardType: field.type == _CertFieldType.number
           ? TextInputType.number
@@ -254,7 +380,13 @@ class _RecetarioCertificadoScreenState
       style: GoogleFonts.manrope(color: t.textMain),
       decoration: _inp(
         field.label,
-        hint: field.placeholder.isEmpty ? null : field.placeholder,
+        hint: isDate
+            ? 'Tocá para seleccionar'
+            : (field.placeholder.isEmpty ? null : field.placeholder),
+      ).copyWith(
+        suffixIcon: isDate
+            ? Icon(PhosphorIconsRegular.calendarBlank, color: t.teal)
+            : null,
       ),
     );
   }
@@ -268,13 +400,13 @@ class _RecetarioCertificadoScreenState
   }
 
   Widget _buildScaffold(BuildContext context, bool isDark) {
-    final _kBg      = DocYaColors(isDark).bg;
+    final _kBg = DocYaColors(isDark).bg;
     final _kSurface = DocYaColors(isDark).surface;
-    final _kInput   = DocYaColors(isDark).input;
-    final _kTeal    = DocYaColors(isDark).teal;
-    final _kGreen   = DocYaColors(isDark).green;
-    final _kText    = DocYaColors(isDark).textMain;
-    final _kMuted   = DocYaColors(isDark).textMuted;
+    final _kInput = DocYaColors(isDark).input;
+    final _kTeal = DocYaColors(isDark).teal;
+    final _kGreen = DocYaColors(isDark).green;
+    final _kText = DocYaColors(isDark).textMain;
+    final _kMuted = DocYaColors(isDark).textMuted;
     return Scaffold(
       backgroundColor: _kBg,
       appBar: AppBar(
@@ -327,8 +459,8 @@ class _RecetarioCertificadoScreenState
                               color: item.accent.withOpacity(0.15),
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: Icon(item.icon,
-                                color: item.accent, size: 20),
+                            child:
+                                Icon(item.icon, color: item.accent, size: 20),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -354,9 +486,8 @@ class _RecetarioCertificadoScreenState
                             height: 20,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: selected
-                                  ? item.accent
-                                  : Colors.transparent,
+                              color:
+                                  selected ? item.accent : Colors.transparent,
                               border: Border.all(
                                 color: selected
                                     ? item.accent
@@ -365,8 +496,7 @@ class _RecetarioCertificadoScreenState
                             ),
                             child: selected
                                 ? const Icon(PhosphorIconsRegular.check,
-                                    size: 12,
-                                    color: Color(0xFF03151B))
+                                    size: 12, color: Color(0xFF03151B))
                                 : null,
                           ),
                         ]),
@@ -422,9 +552,8 @@ class _RecetarioCertificadoScreenState
             // ── Generate button ────────────────────────────────────────
             _GradientButton(
               icon: PhosphorIconsRegular.sealCheck,
-              label: _saving
-                  ? 'Generando certificado...'
-                  : 'Generar certificado',
+              label:
+                  _saving ? 'Generando certificado...' : 'Generar certificado',
               busy: _saving,
               onTap: _saving ? null : _emitir,
             ),
@@ -444,9 +573,8 @@ class _PatientHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = DocYaColors(DocYaThemeNotifier.instance.value);
-    final initial = paciente.fullName.isEmpty
-        ? 'P'
-        : paciente.fullName[0].toUpperCase();
+    final initial =
+        paciente.fullName.isEmpty ? 'P' : paciente.fullName[0].toUpperCase();
     final extra = [
       if ((paciente.fechaNacimiento ?? '').isNotEmpty)
         'Nac: ${paciente.fechaNacimiento}',
@@ -555,10 +683,7 @@ class _GradientButton extends StatelessWidget {
   final bool busy;
 
   const _GradientButton(
-      {required this.icon,
-      required this.label,
-      this.onTap,
-      this.busy = false});
+      {required this.icon, required this.label, this.onTap, this.busy = false});
 
   @override
   Widget build(BuildContext context) {
@@ -587,8 +712,7 @@ class _GradientButton extends StatelessWidget {
                   width: 16,
                   height: 16,
                   child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Color(0xFF032229)))
+                      strokeWidth: 2, color: Color(0xFF032229)))
             else
               Icon(icon, color: const Color(0xFF032229), size: 17),
             const SizedBox(width: 8),

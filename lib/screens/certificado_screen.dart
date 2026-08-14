@@ -314,6 +314,29 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
     return payload;
   }
 
+  Future<void> _pickDate(
+    TextEditingController controller,
+    String label,
+  ) async {
+    FocusScope.of(context).unfocus();
+    final now = DateTime.now();
+    final currentValue = DateTime.tryParse(controller.text.trim());
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: currentValue ?? now,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(now.year + 10, 12, 31),
+      helpText: 'Seleccionar ${label.toLowerCase()}',
+      cancelText: 'Cancelar',
+      confirmText: 'Elegir',
+    );
+    if (picked == null) return;
+
+    controller.text = '${picked.year.toString().padLeft(4, '0')}-'
+        '${picked.month.toString().padLeft(2, '0')}-'
+        '${picked.day.toString().padLeft(2, '0')}';
+  }
+
   String? _validateForm() {
     if (_selectedTemplate.requiresDiagnosis &&
         _diagnosticoCtrl.text.trim().isEmpty) {
@@ -516,9 +539,21 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
                                 child: _inputField(
                                   controller,
                                   field.label,
-                                  field.hint,
+                                  field.kind == _CertFieldKind.date
+                                      ? 'Tocá para seleccionar'
+                                      : field.hint,
                                   inputType: _keyboardType(field.kind),
                                   maxLines: field.maxLines,
+                                  readOnly: field.kind == _CertFieldKind.date,
+                                  onTap: field.kind == _CertFieldKind.date
+                                      ? () => _pickDate(
+                                            controller,
+                                            field.label,
+                                          )
+                                      : null,
+                                  suffixIcon: field.kind == _CertFieldKind.date
+                                      ? PhosphorIconsRegular.calendarBlank
+                                      : null,
                                 ),
                               );
                             }),
@@ -884,9 +919,15 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
     String hint, {
     int maxLines = 1,
     TextInputType? inputType,
+    bool readOnly = false,
+    VoidCallback? onTap,
+    IconData? suffixIcon,
   }) {
     return TextField(
       controller: controller,
+      readOnly: readOnly,
+      showCursor: !readOnly,
+      onTap: onTap,
       keyboardType: maxLines > 1 ? TextInputType.multiline : inputType,
       maxLines: maxLines,
       textInputAction:
@@ -907,6 +948,9 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
         labelStyle: GoogleFonts.manrope(color: _textMuted),
         filled: true,
         fillColor: Colors.white.withValues(alpha: 0.05),
+        suffixIcon: suffixIcon == null
+            ? null
+            : Icon(suffixIcon, color: _primary, size: 21),
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         enabledBorder: OutlineInputBorder(
