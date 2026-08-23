@@ -141,6 +141,7 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
   UbicacionMedicoManager? _ubicacionManager;
   bool _pagoConfirmado = false;
   String _metodoPago = "";
+  int? _montoACobrar;
   int _mensajesNoLeidos = 0;
   late List<Tab> _tabs;
   late List<Widget> _tabPages;
@@ -315,6 +316,7 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
         setState(() {
           _pagoConfirmado = data["pagado"] ?? false;
           _metodoPago = data["metodo"] ?? "";
+          _montoACobrar = (data["monto_a_cobrar"] as num?)?.round();
         });
       }
     } catch (e) {
@@ -1021,8 +1023,11 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
     }
 
     if (_metodoPago == "efectivo") {
+      final monto = _montoACobrar;
       return _pagoBadge(
-        text: "💵 Cobro pendiente (efectivo)",
+        text: monto == null
+            ? "💵 Cobro pendiente (efectivo)"
+            : "💵 Cobrar al paciente: \$${_formatearMonto(monto)} en efectivo",
         color: const Color(0xFFFBBF24), // Ambar
       );
     }
@@ -1038,6 +1043,13 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
       text: "⏳ Procesando pago...",
       color: textMuted,
     );
+  }
+
+  String _formatearMonto(int monto) {
+    return monto.toString().replaceAllMapped(
+          RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+          (match) => '${match[1]}.',
+        );
   }
 
   Widget _infoTile(IconData icon, String value) => Padding(
