@@ -1034,6 +1034,9 @@ class RecetarioService {
     String? cie10,
     String? indicaciones,
     required String prioridad,
+    String? obraSocial,
+    String? plan,
+    String? nroCredencial,
   }) async {
     final token = await _getMedicoToken();
     final response = await http.post(
@@ -1050,6 +1053,13 @@ class RecetarioService {
             ? null
             : indicaciones.trim(),
         'prioridad': prioridad,
+        'obra_social': obraSocial == null || obraSocial.trim().isEmpty
+            ? null
+            : obraSocial.trim(),
+        'plan': plan == null || plan.trim().isEmpty ? null : plan.trim(),
+        'nro_credencial': nroCredencial == null || nroCredencial.trim().isEmpty
+            ? null
+            : nroCredencial.trim(),
       }),
     );
     final body = jsonDecode(response.body) as Map<String, dynamic>;

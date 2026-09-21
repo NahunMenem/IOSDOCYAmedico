@@ -202,6 +202,9 @@ class _RecetarioOrdenScreenState extends State<RecetarioOrdenScreen> {
   final _cie10Ctrl = TextEditingController();
   final _indicacionesCtrl = TextEditingController();
   final _estudioLibreCtrl = TextEditingController();
+  late final TextEditingController _obraSocialCtrl;
+  late final TextEditingController _planCtrl;
+  late final TextEditingController _credencialCtrl;
   final List<_EstudioDraft> _estudios = [];
 
   String _tipoId = 'laboratorio';
@@ -212,11 +215,24 @@ class _RecetarioOrdenScreenState extends State<RecetarioOrdenScreen> {
   _OrdenTipo get _tipo => _ordenTipos.firstWhere((item) => item.id == _tipoId);
 
   @override
+  void initState() {
+    super.initState();
+    _obraSocialCtrl =
+        TextEditingController(text: widget.paciente.obraSocial ?? '');
+    _planCtrl = TextEditingController(text: widget.paciente.plan ?? '');
+    _credencialCtrl =
+        TextEditingController(text: widget.paciente.nroCredencial ?? '');
+  }
+
+  @override
   void dispose() {
     _diagnosticoCtrl.dispose();
     _cie10Ctrl.dispose();
     _indicacionesCtrl.dispose();
     _estudioLibreCtrl.dispose();
+    _obraSocialCtrl.dispose();
+    _planCtrl.dispose();
+    _credencialCtrl.dispose();
     for (final estudio in _estudios) {
       estudio.dispose();
     }
@@ -291,6 +307,9 @@ class _RecetarioOrdenScreenState extends State<RecetarioOrdenScreen> {
         cie10: _cie10Ctrl.text.trim(),
         indicaciones: _indicacionesCtrl.text.trim(),
         prioridad: _prioridad,
+        obraSocial: _obraSocialCtrl.text.trim(),
+        plan: _planCtrl.text.trim(),
+        nroCredencial: _credencialCtrl.text.trim(),
       );
 
       final ok = await launchUrl(Uri.parse(result.htmlUrl),
@@ -338,6 +357,34 @@ class _RecetarioOrdenScreenState extends State<RecetarioOrdenScreen> {
           children: [
             _PatientHeader(paciente: widget.paciente),
             const SizedBox(height: 18),
+            _Card(
+              title: 'Cobertura (opcional)',
+              icon: PhosphorIconsRegular.identificationCard,
+              iconColor: t.teal,
+              child: Column(
+                children: [
+                  TextField(
+                    controller: _obraSocialCtrl,
+                    style: GoogleFonts.manrope(color: t.textMain),
+                    decoration: _inp('Obra social o prepaga',
+                        hint: 'Podés dejarla vacía'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _planCtrl,
+                    style: GoogleFonts.manrope(color: t.textMain),
+                    decoration: _inp('Plan', hint: 'Opcional'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _credencialCtrl,
+                    style: GoogleFonts.manrope(color: t.textMain),
+                    decoration: _inp('Número de afiliado', hint: 'Opcional'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
             _Card(
               title: 'Tipo de orden',
               icon: PhosphorIconsRegular.clipboardText,
