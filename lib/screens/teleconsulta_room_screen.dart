@@ -416,9 +416,30 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
-          onTap: () {
+          onTap: () async {
             Navigator.of(sheetContext).pop();
-            Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+            // Mantiene el WebView de Daily montado y visible por detrás de la
+            // herramienta. Al navegar a otra ruta el WebView podía pausar su
+            // render de video y el paciente veía la cámara del médico negra.
+            await Future<void>.delayed(const Duration(milliseconds: 120));
+            if (!mounted) return;
+            await showModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              useSafeArea: true,
+              backgroundColor: Colors.transparent,
+              barrierColor: Colors.black.withOpacity(0.16),
+              builder: (toolContext) => FractionallySizedBox(
+                heightFactor: 0.90,
+                alignment: Alignment.bottomCenter,
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(28),
+                  ),
+                  child: page,
+                ),
+              ),
+            );
           },
           child: Padding(
             padding: const EdgeInsets.all(14),
