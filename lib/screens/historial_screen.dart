@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../globals.dart';
 import '../widgets/docya_snackbar.dart';
+import '../widgets/patient_avatar.dart';
 import '../widgets/pro_ui.dart';
 import 'ConsultaDetalleScreen.dart';
 
@@ -383,6 +384,10 @@ class _HistorialScreenState extends State<HistorialScreen> {
         ? 'Videollamada DocYa'
         : (c['direccion'] ?? 'Sin dirección').toString();
     final precio = c['precio_final'];
+    final esOtraPersona = c['family_member_id'] != null ||
+        (c['paciente_menor_nombre'] ?? '').toString().trim().isNotEmpty;
+    final fotoPaciente =
+        esOtraPersona ? null : (c['paciente_foto_perfil'] ?? '').toString();
 
     return Material(
       color: Colors.transparent,
@@ -407,21 +412,10 @@ class _HistorialScreenState extends State<HistorialScreen> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    height: 44,
-                    width: 44,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      color: color.withOpacity(0.14),
-                      border: Border.all(color: color.withOpacity(0.28)),
-                    ),
-                    child: Icon(
-                      esTele
-                          ? PhosphorIconsRegular.videoCamera
-                          : PhosphorIconsRegular.stethoscope,
-                      color: color,
-                      size: 20,
-                    ),
+                  PatientAvatar(
+                    imageUrl: fotoPaciente,
+                    name: paciente,
+                    size: 44,
                   ),
                   const SizedBox(width: 12),
                   Expanded(

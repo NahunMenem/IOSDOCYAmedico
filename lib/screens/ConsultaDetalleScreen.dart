@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../globals.dart';
+import '../widgets/patient_avatar.dart';
 import '../widgets/pro_ui.dart';
 import 'certificado_screen.dart';
 import 'historia_clinica_screen.dart';
@@ -179,6 +180,12 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
           .toString()
           .trim(),
     ].where((value) => value.isNotEmpty).join(' · ');
+  }
+
+  String? get _fotoPacienteAtendido {
+    if (_esOtraPersona) return null;
+    final value = widget.consulta['paciente_foto_perfil']?.toString().trim();
+    return value == null || value.isEmpty ? null : value;
   }
 
   bool _puedeDocumentar(String estado) => !{
@@ -433,21 +440,10 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
         children: [
           Row(
             children: [
-              Container(
-                width: 54,
-                height: 54,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  color: color.withOpacity(0.14),
-                  border: Border.all(color: color.withOpacity(0.26)),
-                ),
-                child: Icon(
-                  (c['canal_atencion'] ?? '').toString() == 'teleconsulta'
-                      ? PhosphorIconsRegular.videoCamera
-                      : PhosphorIconsRegular.stethoscope,
-                  color: color,
-                  size: 26,
-                ),
+              PatientAvatar(
+                imageUrl: _fotoPacienteAtendido,
+                name: _pacienteAtendido,
+                size: 64,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -462,11 +458,20 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Consulta #${c["id"] ?? "-"}',
+                      _pacienteAtendido,
                       style: GoogleFonts.manrope(
                         color: ProPalette.textMain,
                         fontSize: 22,
                         fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Consulta #${c["id"] ?? "-"}',
+                      style: GoogleFonts.manrope(
+                        color: ProPalette.textMuted,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
@@ -476,15 +481,6 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
             ],
           ),
           const SizedBox(height: 14),
-          Text(
-            _pacienteAtendido,
-            style: GoogleFonts.manrope(
-              color: ProPalette.textMain,
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 4),
           Text(
             (c['motivo'] ?? 'Sin motivo especificado').toString(),
             style: GoogleFonts.manrope(
