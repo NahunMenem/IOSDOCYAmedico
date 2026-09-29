@@ -21,6 +21,7 @@ import 'package:docya_pro/theme/docya_theme.dart';
 import 'screens/splash_pro.dart';
 import 'screens/chat_medico_screen.dart';
 import 'screens/teleconsultas_pendientes_screen.dart';
+import 'screens/livekit_poc_screen.dart';
 import 'widgets/active_consultation_bar.dart';
 import 'widgets/consulta_entrante_modal.dart';
 
@@ -77,6 +78,14 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 // ==========================================================
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  const liveKitPocUrl = String.fromEnvironment('LIVEKIT_POC_URL');
+  if (liveKitPocUrl.isNotEmpty) {
+    runApp(const MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: LiveKitPocScreen(url: liveKitPocUrl),
+    ));
+    return;
+  }
   if (Platform.isAndroid) {
     final mapsImplementation = GoogleMapsFlutterPlatform.instance;
     if (mapsImplementation is GoogleMapsFlutterAndroid) {
@@ -170,8 +179,9 @@ class _DocYaAppState extends State<DocYaApp> with WidgetsBindingObserver {
       darkTheme: DocYaTheme.dark,
       themeMode: ThemeMode.dark,
       home: const SplashPro(),
-      // La barra reserva su propio espacio para no tapar acciones, chats ni
-      // controles de la consulta en ninguna pantalla.
+      // Barra global "consulta activa": reserva su propio espacio debajo de
+      // la pantalla actual. De esta forma nunca se superpone a botones,
+      // chats ni acciones de la consulta.
       builder: (context, child) {
         return Column(
           children: [
@@ -271,13 +281,11 @@ class NotificationService {
     final service = getBackgroundServiceInstance();
     service.on("consulta_nueva").listen((data) {
       debugPrint("📩 Evento consulta_nueva desde background service: $data");
-      if (data == null) return;
-      final consultaData = Map<String, dynamic>.from(data);
 
       // Registrar el callback ANTES de cualquier await para no perder
       // el frame en el que se renderiza la pantalla al volver de background.
       WidgetsBinding.instance.addPostFrameCallback((_) async {
-        if (await _debeIgnorarConsultaNueva(consultaData)) {
+        if (await _debeIgnorarConsultaNueva(Map<String, dynamic>.from(data))) {
           return;
         }
         final prefs = await SharedPreferences.getInstance();
@@ -288,7 +296,7 @@ class NotificationService {
         }
         _mostrarModalConReintentos(
           profesionalId,
-          consultaData: consultaData,
+          consultaData: Map<String, dynamic>.from(data),
         );
       });
     });
@@ -405,6 +413,15 @@ class NotificationService {
     bool openedFromNotification = false,
   }) async {
     debugPrint("🧭 _handlePush: $data");
+
+    if (data["tipo"] == "confirmar_llegada") {
+      if (openedFromNotification) {
+        await recuperarConsultaActivaGlobalPro();
+        final activa = ActiveConsultationService.instance.current;
+        if (activa != null) await reingresarConsultaActivaPro(activa);
+      }
+      return;
+    }
 
     // CONSULTA NUEVA
     if (data["tipo"] == "consulta_nueva") {

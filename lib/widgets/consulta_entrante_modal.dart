@@ -334,7 +334,7 @@ Future<bool?> mostrarConsultaEntrante(
       return null;
     }
 
-    // Avisar al backend que el médico abrió el modal → extiende expira_en 5 min
+    // Avisar al backend que el médico abrió el modal → extiende la ventana a 10 min
     try {
       await http
           .post(
@@ -410,7 +410,7 @@ Future<bool?> mostrarConsultaEntrante(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(28),
                       border: Border.all(
-                        color: const Color(0xFF14B8A6).withOpacity(0.18),
+                        color: const Color(0xFF14B8A6).withValues(alpha: 0.18),
                       ),
                       boxShadow: const [
                         BoxShadow(
@@ -567,6 +567,15 @@ Future<bool?> mostrarConsultaEntrante(
                                     distanciaInfo,
                                     compact: compact,
                                   ),
+                                  if (datosMap['paciente_edad'] != null &&
+                                      datosMap['paciente_edad']
+                                          .toString()
+                                          .isNotEmpty)
+                                    _metricPill(
+                                      PhosphorIconsRegular.cake,
+                                      '${datosMap['paciente_edad']} años',
+                                      compact: compact,
+                                    ),
                                   if ((datosMap['metodo_pago'] ?? '')
                                           .toString()
                                           .toLowerCase() ==
@@ -612,10 +621,8 @@ Future<bool?> mostrarConsultaEntrante(
                                 datosMap['direccion'] ?? '-',
                                 compact: compact,
                               ),
-                              _infoTile(
-                                PhosphorIconsRegular.heartbeat,
-                                'Motivo',
-                                datosMap['motivo'] ?? '-',
+                              _motivoTile(
+                                (datosMap['motivo'] ?? '-').toString(),
                                 compact: compact,
                               ),
                               if (tipo == 'enfermero')
@@ -1086,6 +1093,90 @@ Widget _recordatorioDescartables(String motivo, {bool compact = false}) {
       ],
     ),
   );
+}
+
+Widget _motivoTile(String motivo, {bool compact = false}) {
+  return _MotivoEntranteTile(motivo: motivo, compact: compact);
+}
+
+class _MotivoEntranteTile extends StatefulWidget {
+  final String motivo;
+  final bool compact;
+
+  const _MotivoEntranteTile({required this.motivo, required this.compact});
+
+  @override
+  State<_MotivoEntranteTile> createState() => _MotivoEntranteTileState();
+}
+
+class _MotivoEntranteTileState extends State<_MotivoEntranteTile> {
+  bool _expandido = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final esLargo = widget.motivo.length > 90;
+    return InkWell(
+      borderRadius: BorderRadius.circular(widget.compact ? 16 : 18),
+      onTap: esLargo ? () => setState(() => _expandido = !_expandido) : null,
+      child: Container(
+        margin: EdgeInsets.only(bottom: widget.compact ? 8 : 10),
+        padding: EdgeInsets.all(widget.compact ? 12 : 14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(widget.compact ? 16 : 18),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: widget.compact ? 36 : 40,
+            height: widget.compact ? 36 : 40,
+            decoration: BoxDecoration(
+              color: const Color(0xFFE7FAF7),
+              borderRadius: BorderRadius.circular(widget.compact ? 12 : 14),
+            ),
+            child: Icon(PhosphorIconsRegular.heartbeat,
+                color: const Color(0xFF14B8A6), size: widget.compact ? 18 : 20),
+          ),
+          SizedBox(width: widget.compact ? 10 : 12),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Motivo',
+                  style: GoogleFonts.manrope(
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFF0F172A),
+                      fontSize: widget.compact ? 12 : 13)),
+              SizedBox(height: widget.compact ? 2 : 4),
+              Text(widget.motivo,
+                  maxLines: _expandido || !esLargo ? null : 2,
+                  overflow: _expandido || !esLargo
+                      ? TextOverflow.visible
+                      : TextOverflow.ellipsis,
+                  style: GoogleFonts.manrope(
+                      color: const Color(0xFF475569),
+                      fontSize: widget.compact ? 12.5 : 13.5,
+                      height: 1.35)),
+              if (esLargo) ...[
+                const SizedBox(height: 5),
+                Text(_expandido ? 'Ver menos' : 'Ver motivo completo',
+                    style: GoogleFonts.manrope(
+                        color: const Color(0xFF14B8A6),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800)),
+              ],
+            ]),
+          ),
+          if (esLargo)
+            Icon(
+                _expandido
+                    ? PhosphorIconsRegular.caretUp
+                    : PhosphorIconsRegular.caretDown,
+                color: const Color(0xFF14B8A6),
+                size: 17),
+        ]),
+      ),
+    );
+  }
 }
 
 Widget _infoTile(IconData icon, String title, String value,

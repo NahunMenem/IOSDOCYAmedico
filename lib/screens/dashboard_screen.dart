@@ -12,25 +12,32 @@ import 'regularizar_saldo_screen.dart';
 class _TarifaDocYa {
   final String tipo;
   final double monto;
+  final double montoFinal;
+  final double cargoGestion;
   final String descripcion;
   final bool activa;
 
   const _TarifaDocYa({
     required this.tipo,
     required this.monto,
+    required this.montoFinal,
+    required this.cargoGestion,
     required this.descripcion,
     required this.activa,
   });
 
   factory _TarifaDocYa.fromJson(Map<String, dynamic> json) {
-    final rawMonto = json['monto'];
-    final parsedMonto = rawMonto is num
-        ? rawMonto.toDouble()
-        : double.tryParse('$rawMonto') ?? 0;
+    double numberValue(dynamic value) =>
+        value is num ? value.toDouble() : double.tryParse('$value') ?? 0;
+    final parsedMonto = numberValue(json['tarifa_base'] ?? json['monto']);
+    final parsedCargo = numberValue(json['cargo_gestion']);
+    final parsedFinal = numberValue(json['monto_final']);
 
     return _TarifaDocYa(
       tipo: (json['tipo'] ?? '').toString(),
       monto: parsedMonto,
+      montoFinal: parsedFinal > 0 ? parsedFinal : parsedMonto + parsedCargo,
+      cargoGestion: parsedCargo,
       descripcion: (json['descripcion'] ?? '').toString(),
       activa: json['activa'] != false,
     );
@@ -103,7 +110,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   double get _efectivoProfesional => cobradoEfectivo * _factorProfesional;
   double get _comisionDocYaEfectivo => comisionPendiente;
   double get _comisionEfectivoGenerada => cobradoEfectivo * _factorComision;
-  double get _appBrutoEstimado => _factorProfesional > 0 && cobradoApp > 0 ? cobradoApp / _factorProfesional : 0;
+  double get _appBrutoEstimado => _factorProfesional > 0 && cobradoApp > 0
+      ? cobradoApp / _factorProfesional
+      : 0;
   double get _compensacionAplicada =>
       (_comisionEfectivoGenerada - _comisionDocYaEfectivo)
           .clamp(0, _comisionEfectivoGenerada)
@@ -262,9 +271,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       case 'nocturna_enfermero':
         return 'Enfermeria nocturna';
       case 'teleconsulta_diurna':
-        return 'Teleconsulta diurna';
+        return 'Teleconsulta diurna (07:00 a 23:59)';
       case 'teleconsulta_nocturna':
-        return 'Teleconsulta nocturna';
+        return 'Teleconsulta nocturna (00:00 a 06:59)';
       default:
         return tipo.replaceAll('_', ' ');
     }
@@ -437,7 +446,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
         boxShadow: [
           BoxShadow(
-            color: _primary.withOpacity(0.24),
+            color: _primary.withValues(alpha: 0.24),
             blurRadius: 22,
             offset: const Offset(0, 12),
           ),
@@ -487,7 +496,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ? 'Se te transferira el ${_formatLongDate(_proximoPago)}'
                     : 'No tenes pagos pendientes por app',
                 style: GoogleFonts.manrope(
-                  color: Colors.white.withOpacity(0.9),
+                  color: Colors.white.withValues(alpha: 0.9),
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
                 ),
@@ -517,7 +526,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
                   decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.14),
+                    color: Colors.black.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Row(
@@ -575,7 +584,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.manrope(
-                  color: Colors.white.withOpacity(0.9),
+                  color: Colors.white.withValues(alpha: 0.9),
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),
@@ -589,7 +598,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               children: [
                 left,
                 const SizedBox(height: 18),
-                Container(height: 1, color: Colors.white.withOpacity(0.24)),
+                Container(
+                    height: 1, color: Colors.white.withValues(alpha: 0.24)),
                 const SizedBox(height: 18),
                 right,
               ],
@@ -603,7 +613,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 width: 1,
                 height: 132,
                 margin: const EdgeInsets.symmetric(horizontal: 28),
-                color: Colors.white.withOpacity(0.24),
+                color: Colors.white.withValues(alpha: 0.24),
               ),
               Expanded(child: right),
             ],
@@ -655,7 +665,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       color: Colors.white,
       shape: const CircleBorder(),
       elevation: 4,
-      shadowColor: Colors.black.withOpacity(0.08),
+      shadowColor: Colors.black.withValues(alpha: 0.08),
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onTap,
@@ -733,7 +743,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: color.withOpacity(0.12),
+              color: color.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(15),
             ),
             child: Icon(icon, color: color, size: 22),
@@ -786,10 +796,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         color: const Color(0xFF1A2A18),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-            color: const Color(0xFFF59E0B).withOpacity(0.45), width: 1.2),
+            color: const Color(0xFFF59E0B).withValues(alpha: 0.45), width: 1.2),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFFF59E0B).withOpacity(0.08),
+            color: const Color(0xFFF59E0B).withValues(alpha: 0.08),
             blurRadius: 18,
             offset: const Offset(0, 6),
           ),
@@ -806,10 +816,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFA21A).withOpacity(0.15),
+                  color: const Color(0xFFFFA21A).withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                   border: Border.all(
-                      color: const Color(0xFFFFA21A).withOpacity(0.4)),
+                      color: const Color(0xFFFFA21A).withValues(alpha: 0.4)),
                 ),
                 child: const Icon(
                   PhosphorIconsRegular.warning,
@@ -1040,7 +1050,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: accent.withOpacity(0.12),
+              color: accent.withValues(alpha: 0.12),
               shape: BoxShape.circle,
             ),
             child: Icon(icon, color: accent, size: 22),
@@ -1146,7 +1156,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: _primary.withOpacity(0.12),
+                  color: _primary.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
@@ -1206,7 +1216,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               border: Border.all(color: _line),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.36),
+                  color: Colors.black.withValues(alpha: 0.36),
                   blurRadius: 28,
                   offset: const Offset(0, 12),
                 ),
@@ -1235,7 +1245,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         width: 44,
                         height: 44,
                         decoration: BoxDecoration(
-                          color: _primary.withOpacity(0.12),
+                          color: _primary.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: const Icon(
@@ -1296,7 +1306,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     color: const Color(0xFF2E86E6),
                     rows: [
                       _detailRow('Paciente pago', _money(_appBrutoEstimado)),
-                      _detailRow('Tu neto $_profesionalLabel%', _money(cobradoApp)),
+                      _detailRow(
+                          'Tu neto $_profesionalLabel%', _money(cobradoApp)),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -1419,7 +1430,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           width: 44,
                           height: 44,
                           decoration: BoxDecoration(
-                            color: _primary.withOpacity(0.12),
+                            color: _primary.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(16),
                           ),
                           child: const Icon(
@@ -1457,6 +1468,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ],
                     ),
                     const SizedBox(height: 18),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: _primary.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: _primary.withValues(alpha: 0.22),
+                        ),
+                      ),
+                      child: Text(
+                        'Teleconsulta: la tarifa nocturna aplica de 00:00 a 06:59. Desde las 07:00 hasta las 23:59 rige la tarifa diurna.',
+                        style: GoogleFonts.manrope(
+                          color: _ink,
+                          fontSize: 12.5,
+                          height: 1.4,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
                     FutureBuilder<List<_TarifaDocYa>>(
                       future: tarifasFuture,
                       builder: (context, snapshot) {
@@ -1516,7 +1548,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.035),
+        color: Colors.white.withValues(alpha: 0.035),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: _line),
       ),
@@ -1546,9 +1578,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0xFFF59E0B).withOpacity(0.08),
+        color: const Color(0xFFF59E0B).withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.25)),
+        border:
+            Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.25)),
       ),
       child: Text(
         text,
@@ -1563,15 +1596,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _tarifaCard(_TarifaDocYa tarifa) {
-    final bruto = tarifa.monto;
-    final neto = bruto * _factorProfesional;
-    final comision = bruto * _factorComision;
+    final tarifaBase = tarifa.monto;
+    final esTeleconsulta = tarifa.tipo.startsWith('teleconsulta_');
+    final totalPaciente = tarifa.montoFinal;
+    final neto = tarifaBase * _factorProfesional;
+    final comision = tarifaBase * _factorComision;
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.035),
+        color: Colors.white.withValues(alpha: 0.035),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: _line),
       ),
@@ -1591,13 +1626,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                 ),
               ),
-              Text(
-                _money(bruto),
-                style: GoogleFonts.manrope(
-                  color: _primary,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w900,
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    _money(esTeleconsulta ? totalPaciente : tarifaBase),
+                    style: GoogleFonts.manrope(
+                      color: _primary,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  if (esTeleconsulta)
+                    Text(
+                      'Paga el paciente',
+                      style: GoogleFonts.manrope(
+                        color: _muted,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                ],
               ),
             ],
           ),
@@ -1613,12 +1662,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
           ],
+          if (esTeleconsulta && tarifa.cargoGestion > 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Incluye ${_money(tarifa.cargoGestion)} de cargo de gestión e IVA. No se descuenta de tu honorario.',
+              style: GoogleFonts.manrope(
+                color: _muted,
+                fontSize: 11.5,
+                height: 1.35,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
                 child: _miniAmount(
-                  'Tu neto $_profesionalLabel%',
+                  'Tu honorario $_profesionalLabel%',
                   _money(neto),
                   _primary,
                 ),
@@ -1642,7 +1703,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.08),
+        color: color.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -1708,7 +1769,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.035),
+        color: Colors.white.withValues(alpha: 0.035),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: _line),
       ),
@@ -1826,7 +1887,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         border: Border.all(color: _line),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.22),
+            color: Colors.black.withValues(alpha: 0.22),
             blurRadius: 22,
             offset: const Offset(0, 10),
           ),

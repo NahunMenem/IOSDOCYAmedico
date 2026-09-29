@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../globals.dart';
 import '../services/consulta_navigation.dart';
@@ -31,11 +32,18 @@ class TeleconsultaDetalleScreen extends StatefulWidget {
 class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
   bool _aceptando = false;
   Map<String, dynamic>? _detalle;
+  int? _tarifaEstimada;
+  int? _gananciaEstimada;
 
   Map<String, dynamic> get _data => _detalle ?? widget.consulta;
 
   bool get _esDomicilio =>
       (_data['canal_atencion'] ?? '').toString() == 'domicilio';
+
+  bool get _cobraDirectoAlPaciente {
+    final metodo = (_data['metodo_pago'] ?? '').toString().toLowerCase();
+    return metodo == 'efectivo' || metodo == 'transferencia';
+  }
 
   String _ubicacion(Map<String, dynamic> data) {
     final d = (data['direccion'] ?? '').toString().trim();
@@ -48,6 +56,10 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
 
   bool _esPediatrica(Map<String, dynamic> data) =>
       (data['categoria_consulta'] ?? '').toString() == 'pediatria';
+
+  bool _esOtraPersona(Map<String, dynamic> data) =>
+      data['family_member_id'] != null ||
+      (data['paciente_menor_nombre'] ?? '').toString().trim().isNotEmpty;
 
   String _menorDetalle(Map<String, dynamic> data) {
     final partes = [
@@ -62,6 +74,101 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
         'Sexo ${data['paciente_menor_sexo']}',
     ];
     return partes.join(' - ');
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _cargarDetalle();
+    if (_esDomicilio) _cargarTarifa();
+  }
+
+  Future<void> _cargarDetalle() async {
+    try {
+      final res = await http.get(
+        Uri.parse('$API_URL/consultas/${widget.consulta['id']}'),
+      );
+      if (res.statusCode != 200 || !mounted) return;
+      final remoto = jsonDecode(res.body) as Map<String, dynamic>;
+      setState(() => _detalle = {...widget.consulta, ...remoto});
+    } catch (_) {}
+  }
+
+  Future<void> _cargarTarifa() async {
+    final existente = int.tryParse(
+      (_data['monto_a_cobrar'] ?? _data['precio_final'] ?? '').toString(),
+    );
+    final gananciaExistente = int.tryParse(
+      (_data['monto_profesional'] ?? _data['neto_profesional'] ?? '')
+          .toString(),
+    );
+    if (existente != null && existente > 0) {
+      if (mounted) {
+        setState(() {
+          _tarifaEstimada = existente;
+          if (gananciaExistente != null && gananciaExistente > 0) {
+            _gananciaEstimada = gananciaExistente;
+          }
+        });
+      }
+    }
+    final tipo = (_data['tipo'] ?? 'medico').toString().toLowerCase();
+    final endpoint = tipo == 'enfermero'
+        ? '/tarifas/consulta-enfermero'
+        : '/tarifas/consulta-medico';
+    try {
+      final res = await http.get(Uri.parse('$API_URL$endpoint'));
+      if (res.statusCode != 200 || !mounted) return;
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      final monto = int.tryParse(
+        (body['monto_final'] ?? body['tarifa_base'] ?? body['monto'] ?? '')
+            .toString(),
+      );
+      final ganancia = int.tryParse(
+        (body['monto_profesional'] ?? body['neto_profesional'] ?? '')
+            .toString(),
+      );
+      if (monto != null && monto > 0) {
+        setState(() {
+          // Si la consulta ya tiene un importe asignado, se respeta ese
+          // valor. El endpoint completa el neto profesional y sólo actúa
+          // como respaldo del total cuando la consulta aún no lo trae.
+          _tarifaEstimada =
+              existente != null && existente > 0 ? existente : monto;
+          _gananciaEstimada = gananciaExistente != null && gananciaExistente > 0
+              ? gananciaExistente
+              : ganancia;
+        });
+      }
+    } catch (_) {}
+  }
+
+  String _pesos(int monto) {
+    final digits = monto.toString();
+    final formatted = digits.replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
+      (_) => '.',
+    );
+    return '\$$formatted';
+  }
+
+  Future<void> _abrirGoogleMaps() async {
+    final lat = double.tryParse((_data['lat'] ?? '').toString());
+    final lng = double.tryParse((_data['lng'] ?? '').toString());
+    final destination =
+        lat != null && lng != null ? '$lat,$lng' : _ubicacion(_data);
+    final uri = Uri.parse(
+      'https://www.google.com/maps/dir/?api=1&destination=${Uri.encodeComponent(destination)}',
+    );
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      DocYaSnackbar.show(
+        context,
+        title: 'No se pudo abrir Maps',
+        message: 'Podés copiar la dirección: ${_ubicacion(_data)}',
+        type: SnackType.warning,
+      );
+    }
   }
 
   Future<void> _aceptar() async {
@@ -103,7 +210,7 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
       Navigator.of(context).pushReplacement(
         buildConsultaRoute(
           data: {
-            ...widget.consulta,
+            ..._data,
             'estado': 'aceptada',
             'medico_id': widget.medicoId,
           },
@@ -218,59 +325,128 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
                   children: [
                     // Card de ubicación/tipo
                     ProGlassCard(
-                      child: Row(
+                      child: Column(
                         children: [
-                          Container(
-                            width: 52,
-                            height: 52,
-                            decoration: BoxDecoration(
-                              color: accent.withOpacity(0.14),
-                              shape: BoxShape.circle,
-                              border:
-                                  Border.all(color: accent.withOpacity(0.3)),
-                            ),
-                            child: Icon(
-                              _esDomicilio
-                                  ? PhosphorIconsFill.houseLine
-                                  : PhosphorIconsFill.videoCamera,
-                              color: accent,
-                              size: 26,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  asignada
-                                      ? 'Sala lista para ingresar'
-                                      : _esDomicilio
-                                          ? 'Consulta a domicilio'
-                                          : 'Consulta online',
-                                  style: GoogleFonts.manrope(
-                                    color: ProPalette.textMuted,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                          Row(
+                            children: [
+                              Container(
+                                width: 52,
+                                height: 52,
+                                decoration: BoxDecoration(
+                                  color: accent.withOpacity(0.14),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                      color: accent.withOpacity(0.3)),
                                 ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  _ubicacion(data),
-                                  style: GoogleFonts.manrope(
-                                    color: ProPalette.textMain,
-                                    fontSize: 15,
+                                child: Icon(
+                                  _esDomicilio
+                                      ? PhosphorIconsFill.houseLine
+                                      : PhosphorIconsFill.videoCamera,
+                                  color: accent,
+                                  size: 26,
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      asignada
+                                          ? 'Sala lista para ingresar'
+                                          : _esDomicilio
+                                              ? 'Consulta a domicilio'
+                                              : 'Consulta online',
+                                      style: GoogleFonts.manrope(
+                                        color: ProPalette.textMuted,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      _ubicacion(data),
+                                      style: GoogleFonts.manrope(
+                                        color: ProPalette.textMain,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                        height: 1.25,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (_esDomicilio) ...[
+                            const SizedBox(height: 14),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                onPressed: _abrirGoogleMaps,
+                                icon: const Icon(PhosphorIconsRegular.mapPin),
+                                label:
+                                    const Text('Ver ubicación en Google Maps'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: accent,
+                                  side: BorderSide(
+                                      color: accent.withOpacity(0.45)),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 12),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  textStyle: GoogleFonts.manrope(
                                     fontWeight: FontWeight.w800,
-                                    height: 1.25,
                                   ),
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),
                     const SizedBox(height: 14),
+                    if (_esDomicilio &&
+                        (data['indicaciones_domicilio'] ?? '')
+                            .toString()
+                            .trim()
+                            .isNotEmpty) ...[
+                      ProGlassCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(PhosphorIconsRegular.doorOpen,
+                                    color: accent, size: 17),
+                                const SizedBox(width: 7),
+                                Text(
+                                  'INDICACIONES PARA LLEGAR',
+                                  style: GoogleFonts.manrope(
+                                    color: accent,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.8,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              data['indicaciones_domicilio'].toString(),
+                              style: GoogleFonts.manrope(
+                                color: ProPalette.textMain,
+                                fontSize: 15.5,
+                                height: 1.45,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     // Motivo
                     ProGlassCard(
                       child: Column(
@@ -306,7 +482,7 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
                       ),
                     ),
                     const SizedBox(height: 14),
-                    if (_esPediatrica(data) &&
+                    if (_esOtraPersona(data) &&
                         (data['paciente_menor_nombre'] ?? '')
                             .toString()
                             .trim()
@@ -317,11 +493,17 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
                           children: [
                             Row(
                               children: [
-                                Icon(PhosphorIconsRegular.babyCarriage,
-                                    color: accent, size: 16),
+                                Icon(
+                                    _esPediatrica(data)
+                                        ? PhosphorIconsRegular.babyCarriage
+                                        : PhosphorIconsRegular.user,
+                                    color: accent,
+                                    size: 16),
                                 const SizedBox(width: 6),
                                 Text(
-                                  'PACIENTE PEDIATRICO',
+                                  _esPediatrica(data)
+                                      ? 'PACIENTE PEDIATRICO'
+                                      : 'PACIENTE',
                                   style: GoogleFonts.manrope(
                                     color: accent,
                                     fontSize: 11,
@@ -355,7 +537,7 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
                             ],
                             const SizedBox(height: 6),
                             Text(
-                              'Responsable: ${data['paciente_nombre'] ?? 'Paciente'}'
+                              'Solicitado por: ${data['solicitante_nombre'] ?? data['paciente_nombre'] ?? 'Paciente'}'
                               '${(data['responsable_vinculo'] ?? '').toString().trim().isEmpty ? '' : ' - ${data['responsable_vinculo']}'}',
                               style: GoogleFonts.manrope(
                                 color: ProPalette.textMuted,
@@ -390,6 +572,35 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
                             value: _estadoLabel(
                                 (data['estado'] ?? '-').toString()),
                           ),
+                          if (data['paciente_edad'] != null &&
+                              data['paciente_edad'].toString().isNotEmpty) ...[
+                            _divider(),
+                            _infoRow(
+                              icon: PhosphorIconsRegular.user,
+                              label: 'Edad del paciente',
+                              value: '${data['paciente_edad']} años',
+                            ),
+                          ],
+                          if (_esDomicilio && _tarifaEstimada != null) ...[
+                            _divider(),
+                            _infoRow(
+                              icon: PhosphorIconsRegular.currencyDollar,
+                              label: _cobraDirectoAlPaciente
+                                  ? 'Tarifa a cobrar'
+                                  : 'Valor de la consulta',
+                              value: _pesos(_tarifaEstimada!),
+                              valueColor: const Color(0xFF4ADE80),
+                            ),
+                            if (_gananciaEstimada != null) ...[
+                              _divider(),
+                              _infoRow(
+                                icon: PhosphorIconsRegular.wallet,
+                                label: 'Tu ganancia estimada',
+                                value: _pesos(_gananciaEstimada!),
+                                valueColor: accent,
+                              ),
+                            ],
+                          ],
                           if (_esDomicilio && data['distancia_km'] != null) ...[
                             _divider(),
                             _infoRow(

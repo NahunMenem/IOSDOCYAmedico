@@ -29,6 +29,7 @@ class HomeMenu extends StatefulWidget {
 
 class _HomeMenuState extends State<HomeMenu> {
   int _selectedIndex = 0;
+  int _historialRevision = 0;
   String _tipoProfesional = 'medico';
   bool _modalComoFuncionaMostrado = false;
   final PageController _comoFuncionaController = PageController();
@@ -91,7 +92,10 @@ class _HomeMenuState extends State<HomeMenu> {
     return [
       InicioScreen(userId: widget.userId),
       TeleconsultasPendientesScreen(medicoId: int.parse(widget.userId)),
-      HistorialScreen(medicoId: int.parse(widget.userId)),
+      HistorialScreen(
+        medicoId: int.parse(widget.userId),
+        refreshRevision: _historialRevision,
+      ),
       HerramientasScreen(medicoId: widget.userId),
       PerfilScreen(
         nombreUsuario: widget.nombreUsuario,
@@ -327,7 +331,10 @@ class _HomeMenuState extends State<HomeMenu> {
       return;
     }
 
-    setState(() => _selectedIndex = index);
+    setState(() {
+      _selectedIndex = index;
+      if (index == 2) _historialRevision++;
+    });
   }
 
   @override

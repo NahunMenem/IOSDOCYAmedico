@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -9,10 +10,10 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter/webview_flutter.dart';
-import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import '../globals.dart';
 import '../services/active_consultation_service.dart';
+import '../widgets/livekit_native_room.dart';
 import 'certificado_screen.dart';
 import 'historia_clinica_screen.dart';
 import 'medicacion_plan_screen.dart';
@@ -65,6 +66,11 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
   bool _permissionsBlocked = false;
   bool _finalizando = false;
   bool _cerrada = false;
+  bool _statusInFlight = false;
+  int _skipStatusPolls = 0;
+  DateTime? _lastPingAt;
+
+  bool get _useNativeLiveKit => LiveKitNativeRoom.supports(widget.roomUrl);
 
   bool get _esPediatrica =>
       widget.categoriaConsulta == 'pediatria' &&
@@ -86,28 +92,13 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     return partes.join(' - ');
   }
 
-  PlatformWebViewControllerCreationParams _webViewCreationParams() {
-    if (WebViewPlatform.instance is WebKitWebViewPlatform) {
-      return WebKitWebViewControllerCreationParams(
-        allowsInlineMediaPlayback: true,
-        mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{},
-      );
-    }
-    return const PlatformWebViewControllerCreationParams();
-  }
-
   @override
   void initState() {
     super.initState();
     ActiveConsultationService.instance.entrarEnPantallaConsulta();
     _guardarConsultaActiva();
     _marcarInicio();
-    _controller = WebViewController.fromPlatformCreationParams(
-      _webViewCreationParams(),
-      onPermissionRequest: (request) {
-        request.grant();
-      },
-    )
+    _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
         NavigationDelegate(
@@ -170,7 +161,12 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
         }
         return;
       }
-      if (mounted) {
+      if (Platform.isAndroid) {
+        await Permission.bluetoothConnect.request();
+      }
+      if (mounted && _useNativeLiveKit) {
+        setState(() => _loading = false);
+      } else if (mounted) {
         await _controller.loadRequest(Uri.parse(widget.roomUrl));
       }
     } catch (_) {
@@ -253,14 +249,28 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
 
   Future<bool> _fetchStatus() async {
     if (_cerrada) return true;
-    _ping();
+    if (_statusInFlight) return false;
+    if (_skipStatusPolls > 0) {
+      _skipStatusPolls--;
+      return false;
+    }
+    _statusInFlight = true;
     try {
+      final now = DateTime.now();
+      if (_lastPingAt == null || now.difference(_lastPingAt!).inSeconds >= 16) {
+        _lastPingAt = now;
+        await _ping();
+      }
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('auth_token_medico') ?? '';
       final res = await http.get(
         Uri.parse('$API_URL/teleconsultas/${widget.consultaId}'),
         headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
-      );
+      ).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 503) {
+        _skipStatusPolls = 2;
+        return false;
+      }
       if (res.statusCode != 200 || !mounted) return false;
       final data = jsonDecode(res.body) as Map<String, dynamic>;
       if (data['estado'] == 'finalizada') {
@@ -269,6 +279,8 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
       }
     } catch (_) {
       // No cerramos la sala por una falla transitoria al consultar estado.
+    } finally {
+      _statusInFlight = false;
     }
     return false;
   }
@@ -282,14 +294,16 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('auth_token_medico') ?? '';
-      await http.post(
-        Uri.parse('$API_URL/teleconsultas/${widget.consultaId}/ping'),
-        headers: {
-          'Content-Type': 'application/json',
-          if (token.isNotEmpty) 'Authorization': 'Bearer $token',
-        },
-        body: jsonEncode({'rol': 'medico', 'medico_id': widget.medicoId}),
-      );
+      await http
+          .post(
+            Uri.parse('$API_URL/teleconsultas/${widget.consultaId}/ping'),
+            headers: {
+              'Content-Type': 'application/json',
+              if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({'rol': 'medico', 'medico_id': widget.medicoId}),
+          )
+          .timeout(const Duration(seconds: 8));
     } catch (_) {
       // Un ping perdido no es grave; el proximo poll lo reintenta.
     }
@@ -444,6 +458,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                     medicoId: widget.medicoId,
                     pacienteUuid: widget.pacienteUuid,
                     pacienteNombre: _pacienteAtendido,
+                    pacienteDetalle: _detallePacienteAtendido,
                   ),
                 ),
                 _toolTile(
@@ -456,6 +471,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                     medicoId: widget.medicoId,
                     pacienteUuid: widget.pacienteUuid,
                     pacienteNombre: _pacienteAtendido,
+                    pacienteDetalle: _detallePacienteAtendido,
                   ),
                 ),
                 _toolTile(
@@ -512,9 +528,30 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
-          onTap: () {
+          onTap: () async {
             Navigator.of(sheetContext).pop();
-            Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+            // Mantiene el WebView de Daily montado y visible por detrás de la
+            // herramienta. Al navegar a otra ruta el WebView podía pausar su
+            // render de video y el paciente veía la cámara del médico negra.
+            await Future<void>.delayed(const Duration(milliseconds: 120));
+            if (!mounted) return;
+            await showModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              useSafeArea: true,
+              backgroundColor: Colors.transparent,
+              barrierColor: Colors.black.withOpacity(0.16),
+              builder: (toolContext) => FractionallySizedBox(
+                heightFactor: 0.90,
+                alignment: Alignment.bottomCenter,
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(28),
+                  ),
+                  child: page,
+                ),
+              ),
+            );
           },
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -632,7 +669,15 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
         body: SafeArea(
           child: Stack(
             children: [
-              Positioned.fill(child: WebViewWidget(controller: _controller)),
+              Positioned.fill(
+                child: _useNativeLiveKit
+                    ? LiveKitNativeRoom(
+                        roomUrl: widget.roomUrl,
+                        apiBaseUrl: API_URL,
+                        controlsBottom: 82,
+                      )
+                    : WebViewWidget(controller: _controller),
+              ),
               if (_permissionsBlocked)
                 Positioned.fill(child: _permissionRequired()),
               if (!_loading && !_permissionsBlocked && !_finalizando)

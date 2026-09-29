@@ -26,6 +26,8 @@ class ActiveConsultationInfo {
   final double lng;
   final String pacienteUuid;
   final String pacienteNombre;
+  final String solicitanteNombre;
+  final int? pacienteEdad;
   final String pacienteTelefono;
   final String categoriaConsulta;
   final String pacienteMenorNombre;
@@ -50,6 +52,8 @@ class ActiveConsultationInfo {
     required this.lng,
     required this.pacienteUuid,
     required this.pacienteNombre,
+    this.solicitanteNombre = '',
+    this.pacienteEdad,
     required this.pacienteTelefono,
     required this.categoriaConsulta,
     required this.pacienteMenorNombre,
@@ -78,6 +82,8 @@ class ActiveConsultationInfo {
       lng: (json['lng'] as num?)?.toDouble() ?? 0,
       pacienteUuid: (json['paciente_uuid'] ?? '').toString(),
       pacienteNombre: (json['paciente_nombre'] ?? 'Paciente').toString(),
+      solicitanteNombre: (json['solicitante_nombre'] ?? '').toString(),
+      pacienteEdad: int.tryParse(json['paciente_edad']?.toString() ?? ''),
       pacienteTelefono: (json['paciente_telefono'] ?? '').toString(),
       categoriaConsulta: (json['categoria_consulta'] ?? 'adultos').toString(),
       pacienteMenorNombre: (json['paciente_menor_nombre'] ?? '').toString(),

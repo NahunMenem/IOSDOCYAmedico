@@ -34,7 +34,11 @@ Route<dynamic> buildConsultaRoute({
   final medicoId = int.parse(profesionalId);
   final pacienteUuid = (data["paciente_uuid"] ?? "").toString();
   final pacienteNombre = (data["paciente_nombre"] ?? "Paciente").toString();
+  final solicitanteNombre = (data["solicitante_nombre"] ?? "").toString();
+  final pacienteEdad = int.tryParse(data["paciente_edad"]?.toString() ?? '');
   final direccion = (data["direccion"] ?? "").toString();
+  final indicacionesDomicilio =
+      (data["indicaciones_domicilio"] ?? "").toString();
   final telefono = (data["paciente_telefono"] ?? "").toString();
   final motivo = (data["motivo"] ?? "").toString();
   final categoriaConsulta = (data["categoria_consulta"] ?? "").toString();
@@ -56,7 +60,10 @@ Route<dynamic> buildConsultaRoute({
           medicoId: medicoId,
           pacienteUuid: pacienteUuid,
           pacienteNombre: pacienteNombre,
+          solicitanteNombre: solicitanteNombre,
+          pacienteEdad: pacienteEdad,
           direccion: direccion,
+          indicacionesDomicilio: indicacionesDomicilio,
           telefono: telefono,
           motivo: motivo,
           categoriaConsulta: categoriaConsulta,
@@ -75,6 +82,7 @@ Route<dynamic> buildConsultaRoute({
           medicoId: medicoId,
           pacienteUuid: pacienteUuid,
           pacienteNombre: pacienteNombre,
+          solicitanteNombre: solicitanteNombre,
           direccion: direccion,
           telefono: telefono,
           motivo: motivo,
@@ -131,6 +139,8 @@ Route<dynamic> buildActiveConsultationRoute(
       'profesional_tipo': info.tipo,
       'paciente_uuid': info.pacienteUuid,
       'paciente_nombre': info.pacienteNombre,
+      'solicitante_nombre': info.solicitanteNombre,
+      'paciente_edad': info.pacienteEdad,
       'paciente_telefono': info.pacienteTelefono,
       'direccion': info.direccion,
       'motivo': info.motivo,

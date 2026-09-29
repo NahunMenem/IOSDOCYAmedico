@@ -5,8 +5,9 @@
 
 import 'dart:convert';
 import 'dart:async';
+import 'dart:io';
+import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -106,7 +107,6 @@ class _InicioScreenState extends State<InicioScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _restaurarConsultaActivaSiExiste();
-      _checkNotificationPermission(requestIfNeeded: false);
       _checkLocationPermission();
       _actualizarUbicacionSilenciosa();
     }
@@ -157,8 +157,7 @@ class _InicioScreenState extends State<InicioScreen>
       await ActiveConsultationService.instance.refrescar(medicoId);
       final info = ActiveConsultationService.instance.current;
       if (info == null) {
-        debugPrint(
-            "🔎 InicioScreen: sin consulta activa para medico=$medicoId");
+        debugPrint("🔎 InicioScreen: sin consulta activa para medico=$medicoId");
         return;
       }
 
@@ -193,13 +192,11 @@ class _InicioScreenState extends State<InicioScreen>
 
       if (pos.latitude == 0 || pos.longitude == 0) return;
 
-      await http
-          .post(
-            Uri.parse("$API_URL/medico/${widget.userId}/ubicacion"),
-            headers: {"Content-Type": "application/json"},
-            body: jsonEncode({"lat": pos.latitude, "lng": pos.longitude}),
-          )
-          .timeout(const Duration(seconds: 6));
+      await http.post(
+        Uri.parse("$API_URL/medico/${widget.userId}/ubicacion"),
+        headers: {"Content-Type": "application/json"},
+        body: jsonEncode({"lat": pos.latitude, "lng": pos.longitude}),
+      ).timeout(const Duration(seconds: 6));
 
       debugPrint("📍 Ubicación silenciosa actualizada al abrir app");
     } catch (_) {
@@ -236,6 +233,18 @@ class _InicioScreenState extends State<InicioScreen>
         type: SnackType.error,
       );
       return false;
+    }
+
+    if (Platform.isIOS && permission == LocationPermission.whileInUse) {
+      final alwaysStatus = await ph.Permission.locationAlways.request();
+      if (!alwaysStatus.isGranted) {
+        DocYaSnackbar.show(
+          context,
+          title: "Permiso en segundo plano",
+          message: "En iPhone seleccioná 'Siempre' para recibir consultas con la app bloqueada.",
+          type: SnackType.warning,
+        );
+      }
     }
 
     // 3) 🔥 VALIDACIÓN REAL: ¿hay coordenadas?
@@ -280,6 +289,7 @@ class _InicioScreenState extends State<InicioScreen>
     });
 
     try {
+      await _iniciarServicioBackground();
       await http.post(
         Uri.parse("$API_URL/medico/${widget.userId}/status"),
         headers: {"Content-Type": "application/json"},
@@ -288,6 +298,7 @@ class _InicioScreenState extends State<InicioScreen>
           "platform": Theme.of(context).platform.name,
         }),
       );
+      _iniciarEnvioUbicacionPeriodico();
     } catch (e) {
       debugPrint("No se pudo reanudar disponibilidad: $e");
     } finally {
@@ -357,8 +368,7 @@ class _InicioScreenState extends State<InicioScreen>
               final gananciasBrutas = (data["ganancias"] ?? 0) as num;
               final profesionalPorcentaje =
                   ((data["profesional_porcentaje"] ?? 80) as num) / 100;
-              totalGanancias =
-                  (gananciasBrutas * profesionalPorcentaje).round();
+              totalGanancias = (gananciasBrutas * profesionalPorcentaje).round();
             }
           });
         }
@@ -416,7 +426,10 @@ class _InicioScreenState extends State<InicioScreen>
       // 2) Guardar intención
       await _guardarDisponibilidad(true);
 
-      // 3) ESPERAR STATUS OK
+      // 3) Iniciar background (abre WS)
+      await _iniciarServicioBackground();
+
+      // 4) ESPERAR STATUS OK
       bool activado = false;
 
       for (int i = 0; i < 10; i++) {
@@ -442,7 +455,7 @@ class _InicioScreenState extends State<InicioScreen>
         await Future.delayed(const Duration(milliseconds: 500));
       }
 
-      // 4) FALLÓ → rollback limpio
+      // 5) FALLÓ → rollback limpio
       if (!activado) {
         await _guardarDisponibilidad(false);
         setState(() {
@@ -481,18 +494,19 @@ class _InicioScreenState extends State<InicioScreen>
         debugPrint("⚠️ Error guardando ubicación inicial: $e");
       }
 
-      // 5) TODO OK
+      // 6) TODO OK
       setState(() {
         disponible = true;
         _conectando = false;
       });
 
       _pulseController.repeat();
+      _iniciarEnvioUbicacionPeriodico();
 
       DocYaSnackbar.show(
         context,
         title: "🟢 Disponible",
-        message: "Conectado. Recibirás consultas por notificación.",
+        message: "Conectado. Podés bloquear el teléfono.",
         type: SnackType.success,
       );
     } else {
@@ -541,28 +555,17 @@ class _InicioScreenState extends State<InicioScreen>
   // --------------------------------------------------------
   // 🔔 NOTIFICACIONES
   // --------------------------------------------------------
-  bool _isNotifAccepted(AuthorizationStatus s) =>
-      s == AuthorizationStatus.authorized ||
-      s == AuthorizationStatus.provisional;
+  bool _isNotifAccepted(ph.PermissionStatus s) =>
+      s.isGranted || s.isLimited || s.isProvisional;
 
-  Future<void> _checkNotificationPermission({
-    bool requestIfNeeded = true,
-  }) async {
-    final messaging = FirebaseMessaging.instance;
-    var settings = await messaging.getNotificationSettings();
-
-    if (requestIfNeeded &&
-        settings.authorizationStatus == AuthorizationStatus.notDetermined) {
-      settings = await messaging.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-      );
+  Future<void> _checkNotificationPermission() async {
+    var status = await ph.Permission.notification.status;
+    if (!_isNotifAccepted(status) && !status.isPermanentlyDenied) {
+      status = await ph.Permission.notification.request();
     }
-
     if (!mounted) return;
     setState(() {
-      _notifGranted = _isNotifAccepted(settings.authorizationStatus);
+      _notifGranted = _isNotifAccepted(status);
       _notifChecked = true;
     });
   }
@@ -686,8 +689,7 @@ class _InicioScreenState extends State<InicioScreen>
                 ActiveConsultationHomeCard(
                   onReingresar: (info) async {
                     final prefs = await SharedPreferences.getInstance();
-                    final medicoId =
-                        prefs.getString("medico_id") ?? widget.userId;
+                    final medicoId = prefs.getString("medico_id") ?? widget.userId;
                     if (!mounted) return;
                     Navigator.of(context).push(
                       buildActiveConsultationRoute(info, medicoId: medicoId),

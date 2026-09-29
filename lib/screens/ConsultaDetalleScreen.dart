@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -33,11 +34,6 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
   Map<String, dynamic>? _historiaClinica;
   bool _loading = false;
 
-  bool get _tieneReceta => _documentos.any((doc) =>
-      (doc['tipo'] ?? '').toString().toLowerCase().contains('receta'));
-  bool get _tieneCertificado => _documentos.any((doc) =>
-      (doc['tipo'] ?? '').toString().toLowerCase().contains('certificado'));
-
   Color _colorEstado(String estado) {
     switch (estado) {
       case 'finalizada':
@@ -58,20 +54,11 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
   @override
   void initState() {
     super.initState();
-    _cargarDatosClinicos();
-  }
-
-  Future<void> _cargarDatosClinicos() async {
-    setState(() => _loading = true);
-    await Future.wait([
-      _verificarArchivos(),
-      _cargarHistoriaClinica(),
-    ]);
-    if (!mounted) return;
-    setState(() => _loading = false);
+    _verificarArchivos();
   }
 
   Future<void> _verificarArchivos() async {
+    setState(() => _loading = true);
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = (prefs.getString('auth_token_medico') ?? '').trim();
@@ -146,104 +133,8 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
     } catch (e) {
       debugPrint('Error verificando archivos: $e');
     }
-  }
-
-  Future<void> _cargarHistoriaClinica() async {
-    final consultaId = widget.consulta['id']?.toString();
-    if (consultaId == null || consultaId.isEmpty) return;
-
-    try {
-      final res =
-          await http.get(Uri.parse('$API_URL/consultas/$consultaId/nota'));
-      if (res.statusCode != 200) {
-        _historiaClinica = _historiaDesdeConsulta();
-        return;
-      }
-
-      final decoded = jsonDecode(res.body);
-      _historiaClinica =
-          _normalizarHistoria(decoded) ?? _historiaDesdeConsulta();
-    } catch (e) {
-      debugPrint('Error cargando historia clinica: $e');
-      _historiaClinica = _historiaDesdeConsulta();
-    }
-  }
-
-  bool _perteneceAConsulta(Map<dynamic, dynamic> archivo) {
-    final consultaId = widget.consulta['id']?.toString();
-    if (consultaId == null || consultaId.isEmpty) return false;
-
-    final raw = archivo['consulta_id'] ??
-        archivo['consultaId'] ??
-        archivo['id_consulta'] ??
-        (archivo['consulta'] is Map ? archivo['consulta']['id'] : null);
-    return raw != null && raw.toString() == consultaId;
-  }
-
-  String? _extraerUrlDocumento(Map<dynamic, dynamic> archivo) {
-    for (final key in const [
-      'url_html',
-      'html_url',
-      'url',
-      'pdf_url',
-      'archivo_url',
-    ]) {
-      final raw = archivo[key]?.toString().trim();
-      if (raw != null && raw.isNotEmpty) return raw;
-    }
-    return null;
-  }
-
-  String? _tipoDocumento(Map<dynamic, dynamic> archivo, String url) {
-    final raw = (archivo['tipo'] ??
-            archivo['tipo_documento'] ??
-            archivo['categoria'] ??
-            archivo['nombre'] ??
-            '')
-        .toString()
-        .toLowerCase();
-    final source = '$raw ${url.toLowerCase()}';
-    if (source.contains('receta')) return 'receta';
-    if (source.contains('certificado')) return 'certificado';
-    return null;
-  }
-
-  Map<String, dynamic>? _historiaDesdeConsulta() {
-    final raw = widget.consulta['historia_clinica'] ??
-        widget.consulta['historiaClinica'] ??
-        widget.consulta['nota'] ??
-        widget.consulta['nota_clinica'];
-    return _normalizarHistoria(raw);
-  }
-
-  Map<String, dynamic>? _normalizarHistoria(dynamic raw) {
-    if (raw == null) return null;
-    dynamic value = raw;
-    if (value is List && value.isNotEmpty) {
-      value = value.first;
-    }
-    if (value is Map && value['contenido'] != null) {
-      value = value['contenido'];
-    } else if (value is Map && value['nota'] != null) {
-      value = value['nota'];
-      if (value is Map && value['contenido'] != null) {
-        value = value['contenido'];
-      }
-    }
-
-    if (value is String) {
-      if (value.trim().isEmpty) return null;
-      try {
-        value = jsonDecode(value);
-      } catch (_) {
-        return {'observacion': value};
-      }
-    }
-
-    if (value is Map) {
-      return value.map((key, val) => MapEntry(key.toString(), val));
-    }
-    return null;
+    if (!mounted) return;
+    setState(() => _loading = false);
   }
 
   Future<void> _abrirEnlace(String url) async {
@@ -266,15 +157,22 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
   bool get _esPediatrica =>
       (widget.consulta['categoria_consulta'] ?? '').toString() == 'pediatria';
 
+  bool get _esOtraPersona =>
+      widget.consulta['family_member_id'] != null ||
+      (widget.consulta['paciente_menor_nombre'] ?? '')
+          .toString()
+          .trim()
+          .isNotEmpty;
+
   String get _pacienteAtendido {
     final menor =
         (widget.consulta['paciente_menor_nombre'] ?? '').toString().trim();
-    if (_esPediatrica && menor.isNotEmpty) return menor;
+    if (_esOtraPersona && menor.isNotEmpty) return menor;
     return (widget.consulta['paciente_nombre'] ?? 'Paciente').toString();
   }
 
   String get _detallePacienteAtendido {
-    if (!_esPediatrica) return '';
+    if (!_esOtraPersona) return '';
     return [
       (widget.consulta['paciente_menor_dni'] ?? '').toString().trim(),
       (widget.consulta['paciente_menor_fecha_nacimiento'] ?? '')
@@ -339,25 +237,27 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
                     child: Column(
                       children: [
                         _infoCard(
-                          icon: Icons.healing,
+                          icon: PhosphorIconsRegular.heartbeat,
                           titulo: 'Motivo',
                           contenido: (c['motivo'] ?? 'Sin motivo especificado')
                               .toString(),
                         ),
                         _infoCard(
-                          icon: Icons.person,
+                          icon: PhosphorIconsRegular.user,
                           titulo: 'Paciente',
-                          contenido: (c['paciente_nombre'] ?? 'Desconocido')
-                              .toString(),
+                          contenido: _esOtraPersona
+                              ? '$_pacienteAtendido${_detallePacienteAtendido.isEmpty ? '' : '\n$_detallePacienteAtendido'}\nSolicitado por: ${(c['solicitante_nombre'] ?? c['paciente_nombre'] ?? 'No informado')}${(c['responsable_vinculo'] ?? '').toString().trim().isEmpty ? '' : ' · ${c['responsable_vinculo']}'}'
+                              : (c['paciente_nombre'] ?? 'Desconocido')
+                                  .toString(),
                         ),
                         _infoCard(
-                          icon: Icons.location_on_outlined,
+                          icon: PhosphorIconsRegular.mapPin,
                           titulo: 'Direccion',
                           contenido:
                               (c['direccion'] ?? 'No disponible').toString(),
                         ),
                         _infoCard(
-                          icon: Icons.calendar_today,
+                          icon: PhosphorIconsRegular.calendarBlank,
                           titulo: 'Fecha',
                           contenido: (c['creado_en'] ?? '-').toString(),
                           last: true,
@@ -435,7 +335,7 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
           ),
           const SizedBox(height: 16),
           _botonAccion(
-            icon: Icons.menu_book_outlined,
+            icon: PhosphorIconsRegular.notebook,
             label: _historiaClinica == null
                 ? 'Cargar historia clínica'
                 : 'Agregar evolución clínica',
@@ -455,7 +355,7 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
           ),
           const SizedBox(height: 12),
           _botonAccion(
-            icon: Icons.medication_outlined,
+            icon: PhosphorIconsRegular.prescription,
             label: 'Emitir receta',
             color: const Color(0xFF14B8A6),
             onTap: () => _abrirHerramienta(
@@ -464,12 +364,13 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
                 medicoId: widget.medicoId,
                 pacienteUuid: pacienteUuid,
                 pacienteNombre: _pacienteAtendido,
+                pacienteDetalle: _detallePacienteAtendido,
               ),
             ),
           ),
           const SizedBox(height: 12),
           _botonAccion(
-            icon: Icons.description_outlined,
+            icon: PhosphorIconsRegular.fileText,
             label: 'Emitir certificado',
             color: const Color(0xFF2563EB),
             onTap: () => _abrirHerramienta(
@@ -478,18 +379,30 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
                 medicoId: widget.medicoId,
                 pacienteUuid: pacienteUuid,
                 pacienteNombre: _pacienteAtendido,
+                pacienteDetalle: _detallePacienteAtendido,
               ),
             ),
           ),
           const SizedBox(height: 12),
           _botonAccion(
-            icon: Icons.assignment_outlined,
+            icon: PhosphorIconsRegular.clipboardText,
             label: 'Emitir orden médica',
             color: const Color(0xFF7C3AED),
             onTap: () => _abrirHerramienta(
               OrdenDesdeConsultaScreen(
                 pacienteUuid: pacienteUuid,
                 consultaId: consultaId,
+                pacienteNombre: _esOtraPersona ? _pacienteAtendido : null,
+                pacienteDni: _esOtraPersona
+                    ? (widget.consulta['paciente_menor_dni'] ?? '').toString()
+                    : null,
+                pacienteFechaNacimiento: _esOtraPersona
+                    ? (widget.consulta['paciente_menor_fecha_nacimiento'] ?? '')
+                        .toString()
+                    : null,
+                pacienteSexo: _esOtraPersona
+                    ? (widget.consulta['paciente_menor_sexo'] ?? '').toString()
+                    : null,
               ),
             ),
           ),
@@ -500,9 +413,9 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
 
   IconData _documentoIcono(Map<String, dynamic> documento) {
     final tipo = (documento['tipo'] ?? '').toString().toLowerCase();
-    if (tipo.contains('certificado')) return Icons.description_outlined;
-    if (tipo.contains('orden')) return Icons.assignment_outlined;
-    return Icons.receipt_long;
+    if (tipo.contains('certificado')) return PhosphorIconsRegular.fileText;
+    if (tipo.contains('orden')) return PhosphorIconsRegular.clipboardText;
+    return PhosphorIconsRegular.prescription;
   }
 
   Color _documentoColor(Map<String, dynamic> documento) {
@@ -528,14 +441,25 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
                   color: color.withOpacity(0.14),
                   border: Border.all(color: color.withOpacity(0.26)),
                 ),
-                child: Icon(Icons.info_outline, color: color, size: 26),
+                child: Icon(
+                  (c['canal_atencion'] ?? '').toString() == 'teleconsulta'
+                      ? PhosphorIconsRegular.videoCamera
+                      : PhosphorIconsRegular.stethoscope,
+                  color: color,
+                  size: 26,
+                ),
               ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const ProEyebrow(text: 'Consulta clinica'),
+                    ProEyebrow(
+                      text: (c['canal_atencion'] ?? '').toString() ==
+                              'teleconsulta'
+                          ? 'Teleconsulta DocYa'
+                          : 'Atención a domicilio',
+                    ),
                     const SizedBox(height: 4),
                     Text(
                       'Consulta #${c["id"] ?? "-"}',
@@ -552,6 +476,15 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
             ],
           ),
           const SizedBox(height: 14),
+          Text(
+            _pacienteAtendido,
+            style: GoogleFonts.manrope(
+              color: ProPalette.textMain,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 4),
           Text(
             (c['motivo'] ?? 'Sin motivo especificado').toString(),
             style: GoogleFonts.manrope(
@@ -570,26 +503,21 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
       children: [
         Expanded(
           child: _metaCard(
-            icon: Icons.person_outline,
+            icon: PhosphorIconsRegular.user,
             label: 'Paciente',
-            value: (c['paciente_nombre'] ?? 'Desconocido').toString(),
+            value: _pacienteAtendido,
           ),
         ),
         const SizedBox(width: 12),
         Expanded(
           child: _metaCard(
-            icon: Icons.calendar_month_outlined,
+            icon: PhosphorIconsRegular.calendarBlank,
             label: 'Fecha',
             value: (c['creado_en'] ?? '-').toString(),
           ),
         ),
       ],
     );
-  }
-
-  String _textoHistoria(dynamic value) {
-    final raw = (value ?? '').toString().trim();
-    return raw == 'null' ? '' : raw;
   }
 
   Widget _metaCard({
@@ -607,7 +535,15 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: ProPalette.accent, size: 18),
+          Container(
+            height: 32,
+            width: 32,
+            decoration: BoxDecoration(
+              color: ProPalette.accent.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: ProPalette.accent, size: 17),
+          ),
           const SizedBox(height: 12),
           Text(
             label,
@@ -660,8 +596,8 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
     bool last = false,
   }) {
     return Container(
-      margin: EdgeInsets.only(bottom: last ? 0 : 14),
-      padding: const EdgeInsets.all(16),
+      margin: EdgeInsets.only(bottom: last ? 0 : 10),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white.withOpacity(0.05),
         borderRadius: BorderRadius.circular(18),
@@ -670,8 +606,16 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: const Color(0xFF14B8A6), size: 24),
-          const SizedBox(width: 14),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: ProPalette.secondary.withOpacity(0.13),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(icon, color: ProPalette.accent, size: 20),
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

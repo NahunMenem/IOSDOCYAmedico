@@ -15,6 +15,7 @@ import 'certificado_screen.dart';
 import 'receta_screen.dart';
 import 'historia_clinica_screen.dart';
 import 'medicacion_plan_screen.dart';
+import 'orden_desde_consulta_screen.dart';
 import 'home_menu.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -90,6 +91,7 @@ class MedicoEnCasaScreen extends StatefulWidget {
   final int medicoId;
   final String pacienteUuid;
   final String pacienteNombre;
+  final String solicitanteNombre;
   final String direccion;
   final String motivo;
   final String telefono;
@@ -112,6 +114,7 @@ class MedicoEnCasaScreen extends StatefulWidget {
     required this.medicoId,
     required this.pacienteUuid,
     required this.pacienteNombre,
+    this.solicitanteNombre = '',
     required this.direccion,
     required this.motivo,
     required this.telefono,
@@ -155,11 +158,17 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
       widget.categoriaConsulta == 'pediatria' &&
       widget.pacienteMenorNombre.trim().isNotEmpty;
 
-  String get _pacienteAtendido =>
-      _esPediatrica ? widget.pacienteMenorNombre : widget.pacienteNombre;
+  bool get _esOtraPersona =>
+      widget.pacienteMenorNombre.trim().isNotEmpty ||
+      (widget.solicitanteNombre.trim().isNotEmpty &&
+          widget.solicitanteNombre.trim() != widget.pacienteNombre.trim());
+
+  String get _pacienteAtendido => widget.pacienteMenorNombre.trim().isNotEmpty
+      ? widget.pacienteMenorNombre
+      : widget.pacienteNombre;
 
   String get _detallePacienteAtendido {
-    if (!_esPediatrica) return '';
+    if (widget.pacienteMenorNombre.trim().isEmpty) return '';
     final partes = [
       if (widget.pacienteMenorDni.trim().isNotEmpty)
         'DNI ${widget.pacienteMenorDni}',
@@ -233,6 +242,27 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
       );
 
       _tabs.add(const Tab(
+        icon: Icon(PhosphorIconsRegular.clipboardText),
+        text: "Orden",
+      ));
+      _tabPages.add(
+        _tabBtn(
+          context,
+          "Generar orden médica",
+          PhosphorIconsRegular.clipboardText,
+          OrdenDesdeConsultaScreen(
+            pacienteUuid: widget.pacienteUuid,
+            consultaId: widget.consultaId,
+            pacienteNombre: _esOtraPersona ? _pacienteAtendido : null,
+            pacienteDni: _esOtraPersona ? widget.pacienteMenorDni : null,
+            pacienteFechaNacimiento:
+                _esOtraPersona ? widget.pacienteMenorFechaNacimiento : null,
+            pacienteSexo: _esOtraPersona ? widget.pacienteMenorSexo : null,
+          ),
+        ),
+      );
+
+      _tabs.add(const Tab(
         icon: Icon(PhosphorIconsRegular.firstAidKit),
         text: "Medicación",
       ));
@@ -266,7 +296,7 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
           pacienteUuid: widget.pacienteUuid,
           pacienteNombreAtendido: _pacienteAtendido,
           pacienteDetalleAtendido: _detallePacienteAtendido,
-          responsableNombre: widget.pacienteNombre,
+          responsableNombre: widget.solicitanteNombre,
           responsableVinculo: widget.responsableVinculo,
           esPediatrica: _esPediatrica,
         ),
@@ -726,14 +756,17 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
                                             letterSpacing: -0.5,
                                           ),
                                         ),
-                                        if (_esPediatrica) ...[
+                                        if (_esOtraPersona) ...[
                                           const SizedBox(height: 5),
                                           Text(
                                             [
                                               if (_detallePacienteAtendido
                                                   .isNotEmpty)
                                                 _detallePacienteAtendido,
-                                              'Responsable: ${widget.pacienteNombre}',
+                                              if (widget.solicitanteNombre
+                                                  .trim()
+                                                  .isNotEmpty)
+                                                'Solicitado por: ${widget.solicitanteNombre}',
                                               if (widget.responsableVinculo
                                                   .trim()
                                                   .isNotEmpty)
@@ -861,6 +894,10 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
                       ),
                       child: TabBar(
                         controller: _tabController,
+                        isScrollable: true,
+                        tabAlignment: TabAlignment.start,
+                        labelPadding:
+                            const EdgeInsets.symmetric(horizontal: 14),
                         labelColor: primaryColor,
                         unselectedLabelColor: textMuted,
                         indicatorColor: primaryColor,

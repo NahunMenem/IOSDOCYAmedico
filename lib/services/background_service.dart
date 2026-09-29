@@ -7,15 +7,19 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
+
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../utils/local_notifications.dart';
 
-FlutterBackgroundService getBackgroundServiceInstance() {
+dynamic getBackgroundServiceInstance() {
+  if (Platform.isAndroid) {
+    return FlutterBackgroundServiceAndroid();
+  }
   return FlutterBackgroundService();
 }
 
@@ -29,7 +33,7 @@ Future<void> initializeService() async {
       isForegroundMode: true,
       notificationChannelId: 'docya_background',
       initialNotificationTitle: 'DocYa Pro activo',
-      initialNotificationContent: 'Listo para recibir consultas por push',
+      initialNotificationContent: 'Escuchando consultas y enviando ubicacion',
       foregroundServiceNotificationId: 88,
     ),
     iosConfiguration: IosConfiguration(
@@ -42,11 +46,15 @@ Future<void> initializeService() async {
 
 Future<bool> isBackgroundServiceRunning() async {
   final service = getBackgroundServiceInstance();
-  return await service.isRunning();
+  return await service.isServiceRunning();
 }
 
 Future<void> startBackgroundService() async {
   final service = getBackgroundServiceInstance();
+  if (Platform.isAndroid) {
+    await service.start();
+    return;
+  }
   await service.startService();
 }
 
@@ -200,6 +208,9 @@ void onStart(ServiceInstance service) async {
   });
 }
 
+// ==================================================
+// 🔌 CONEXIÓN WEBSOCKET (RECONEXIÓN AUTOMÁTICA)
+// ==================================================
 void _conectarWebSocket(
   ServiceInstance service,
   String medicoId, {
@@ -214,7 +225,7 @@ void _conectarWebSocket(
   try {
     final channel = IOWebSocketChannel.connect(
       Uri.parse(url),
-      pingInterval: const Duration(seconds: 20),
+      pingInterval: const Duration(seconds: 20), // ← NO LO TOCAMOS
     );
 
     onConnected(channel);

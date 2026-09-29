@@ -55,9 +55,11 @@ class _SplashProState extends State<SplashPro> {
           context: context,
           barrierDismissible: false,
           builder: (_) => ForceUpdateDialog(
-            mensaje: data["mensaje"],
-            urlAndroid: data["url_android"],
-            urlIos: data["url_ios"],
+            mensaje: (data["mensaje"] ??
+                    "Necesitás actualizar DocYa Pro para continuar.")
+                .toString(),
+            urlAndroid: (data["url_android"] ?? "").toString(),
+            urlIos: (data["url_ios"] ?? "").toString(),
           ),
         );
       } else {

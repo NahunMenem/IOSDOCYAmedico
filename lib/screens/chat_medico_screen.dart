@@ -342,51 +342,56 @@ class _ChatMedicoScreenState extends State<ChatMedicoScreen> {
   }
 
   Widget _buildEmptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        child: _glass(
-          padding: const EdgeInsets.fromLTRB(22, 24, 22, 24),
-          color: Colors.white.withOpacity(0.06),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: _secondary.withOpacity(0.16),
-                  border: Border.all(color: _secondary.withOpacity(0.24)),
-                ),
-                child: Icon(
-                  PhosphorIconsFill.chatTeardropDots,
-                  color: _secondary,
-                  size: 28,
-                ),
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight - 16),
+          child: Center(
+            child: _glass(
+              padding: const EdgeInsets.fromLTRB(22, 24, 22, 24),
+              color: Colors.white.withOpacity(0.06),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _secondary.withOpacity(0.16),
+                      border: Border.all(color: _secondary.withOpacity(0.24)),
+                    ),
+                    child: Icon(
+                      PhosphorIconsFill.chatTeardropDots,
+                      color: _secondary,
+                      size: 28,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Todavía no hay mensajes',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.manrope(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Usá este canal para coordinar llegada, indicaciones o aclaraciones rápidas con el paciente.',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.manrope(
+                      color: _textMuted,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      height: 1.45,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-              Text(
-                'Todavía no hay mensajes',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.manrope(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Usá este canal para coordinar llegada, indicaciones o aclaraciones rápidas con el paciente.',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.manrope(
-                  color: _textMuted,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  height: 1.45,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -563,6 +568,7 @@ class _ChatMedicoScreenState extends State<ChatMedicoScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
       backgroundColor: _bgBase,
       body: Container(
@@ -606,10 +612,11 @@ class _ChatMedicoScreenState extends State<ChatMedicoScreen> {
             SafeArea(
               child: Column(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-                    child: _buildHeader(),
-                  ),
+                  if (!keyboardOpen)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                      child: _buildHeader(),
+                    ),
                   Expanded(
                     child: Stack(
                       children: [

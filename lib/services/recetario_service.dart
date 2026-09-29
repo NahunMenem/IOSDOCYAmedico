@@ -210,8 +210,6 @@ class RecetarioCertificadoResumen {
   final String? fecha;
   final String paciente;
   final String documento;
-  final String? htmlUrl;
-  final String? pdfUrl;
 
   const RecetarioCertificadoResumen({
     required this.id,
@@ -222,8 +220,6 @@ class RecetarioCertificadoResumen {
     this.fecha,
     required this.paciente,
     required this.documento,
-    this.htmlUrl,
-    this.pdfUrl,
   });
 
   factory RecetarioCertificadoResumen.fromJson(Map<String, dynamic> json) {
@@ -243,8 +239,6 @@ class RecetarioCertificadoResumen {
       fecha: clean(json['fecha']),
       paciente: (json['paciente'] ?? 'Paciente').toString(),
       documento: (json['documento'] ?? '-').toString(),
-      htmlUrl: clean(json['url_html']),
-      pdfUrl: clean(json['pdf_url']),
     );
   }
 }
@@ -973,8 +967,8 @@ class RecetarioService {
   }
 
   Future<RecetarioDocumentoEmitido> emitirCertificadoDesdeConsulta({
-    required int consultaId,
     required String pacienteUuid,
+    required int consultaId,
     required String tipoCertificado,
     required String diagnostico,
     required int? reposoDias,
@@ -1049,6 +1043,9 @@ class RecetarioService {
     String? cie10,
     String? indicaciones,
     required String prioridad,
+    String? obraSocial,
+    String? plan,
+    String? nroCredencial,
   }) async {
     final token = await _getMedicoToken();
     final response = await http.post(
@@ -1065,6 +1062,13 @@ class RecetarioService {
             ? null
             : indicaciones.trim(),
         'prioridad': prioridad,
+        'obra_social': obraSocial == null || obraSocial.trim().isEmpty
+            ? null
+            : obraSocial.trim(),
+        'plan': plan == null || plan.trim().isEmpty ? null : plan.trim(),
+        'nro_credencial': nroCredencial == null || nroCredencial.trim().isEmpty
+            ? null
+            : nroCredencial.trim(),
       }),
     );
     final body = jsonDecode(response.body) as Map<String, dynamic>;
@@ -1079,8 +1083,8 @@ class RecetarioService {
   }
 
   Future<RecetarioDocumentoEmitido> emitirRecetaDesdeConsulta({
-    required int consultaId,
     required String pacienteUuid,
+    required int consultaId,
     required String diagnostico,
     required String obraSocial,
     required String plan,

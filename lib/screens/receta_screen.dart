@@ -15,6 +15,7 @@ class RecetaScreen extends StatefulWidget {
   final int medicoId;
   final String pacienteUuid;
   final String pacienteNombre;
+  final String pacienteDetalle;
 
   const RecetaScreen({
     super.key,
@@ -22,6 +23,7 @@ class RecetaScreen extends StatefulWidget {
     required this.medicoId,
     required this.pacienteUuid,
     required this.pacienteNombre,
+    this.pacienteDetalle = '',
   });
 
   @override
@@ -97,10 +99,12 @@ class _RecetaScreenState extends State<RecetaScreen> {
           .getPacienteDesdeConsulta(widget.pacienteUuid);
       if (!mounted) return;
       setState(() {
-        _pacienteNombre = [perfil.nombre, perfil.apellido]
-            .where((part) => part.trim().isNotEmpty)
-            .join(' ')
-            .trim();
+        _pacienteNombre = widget.pacienteNombre.trim().isNotEmpty
+            ? widget.pacienteNombre.trim()
+            : [perfil.nombre, perfil.apellido]
+                .where((part) => part.trim().isNotEmpty)
+                .join(' ')
+                .trim();
         if (_obraSocialCtrl.text.trim().isEmpty &&
             (perfil.obraSocial ?? '').trim().isNotEmpty) {
           _obraSocialCtrl.text = perfil.obraSocial!.trim();
@@ -113,7 +117,9 @@ class _RecetaScreenState extends State<RecetaScreen> {
             (perfil.nroCredencial ?? '').trim().isNotEmpty) {
           _credencialCtrl.text = perfil.nroCredencial!.trim();
         }
-        _pacienteDetalle = '${perfil.tipoDocumento} ${perfil.nroDocumento}';
+        _pacienteDetalle = widget.pacienteDetalle.trim().isNotEmpty
+            ? widget.pacienteDetalle.trim()
+            : '${perfil.tipoDocumento} ${perfil.nroDocumento}';
         _cargandoPaciente = false;
       });
     } catch (e) {
@@ -304,8 +310,8 @@ class _RecetaScreenState extends State<RecetaScreen> {
     try {
       final resultado =
           await RecetarioService.instance.emitirRecetaDesdeConsulta(
-        consultaId: widget.consultaId,
         pacienteUuid: widget.pacienteUuid,
+        consultaId: widget.consultaId,
         diagnostico: _diagnosticoCtrl.text.trim(),
         obraSocial: _obraSocialCtrl.text.trim(),
         plan: _planCtrl.text.trim(),
