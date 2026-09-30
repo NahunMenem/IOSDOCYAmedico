@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -14,6 +15,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../globals.dart';
 import '../services/ubicacion_medico_manager.dart';
+import '../services/active_consultation_service.dart';
 import '../widgets/docya_snackbar.dart';
 import 'MedicoEnCasaScreen.dart' hide UbicacionMedicoManager;
 import 'chat_medico_screen.dart';
@@ -23,7 +25,10 @@ class ConsultaEnCaminoScreen extends StatefulWidget {
   final int medicoId;
   final String pacienteUuid;
   final String pacienteNombre;
+  final String solicitanteNombre;
+  final int? pacienteEdad;
   final String direccion;
+  final String indicacionesDomicilio;
   final String motivo;
   final String telefono;
   final String categoriaConsulta;
@@ -44,7 +49,10 @@ class ConsultaEnCaminoScreen extends StatefulWidget {
     required this.medicoId,
     required this.pacienteUuid,
     required this.pacienteNombre,
+    this.solicitanteNombre = '',
+    this.pacienteEdad,
     required this.direccion,
+    this.indicacionesDomicilio = '',
     required this.motivo,
     required this.telefono,
     this.categoriaConsulta = '',
@@ -65,7 +73,7 @@ class ConsultaEnCaminoScreen extends StatefulWidget {
 }
 
 class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
-  static const double _distanciaMinimaLlegadaMetros = 50;
+  static const double _distanciaMinimaLlegadaMetros = 100;
   final Color bgBase = const Color(0xFF071820);
   final Color bgSurface = const Color(0xFF102730);
   final Color primaryColor = const Color(0xFF25D7C8);
@@ -97,9 +105,14 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
   LatLng? _medicoLatLng;
   bool _cargandoLlegada = false;
   bool _mapLoaded = false;
+  bool _motivoExpandido = false;
+  bool _avisoLlegadaMostrado = false;
   bool _pagado = false;
   String _metodoPago = "";
+  int? _montoACobrar;
   int? _etaMin;
+  Timer? _asignacionTimer;
+  bool _consultaReasignada = false;
 
   @override
   void initState() {
@@ -116,13 +129,61 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
 
     _verificarPago();
     _marcarEnCaminoSiCorresponde();
+    _verificarQueSigueAsignada();
+    // La consulta puede ser reasignada desde Monitoreo mientras el profesional
+    // está viendo esta pantalla. No dejamos una ruta local abierta como si aún
+    // le perteneciera.
+    _asignacionTimer = Timer.periodic(
+      const Duration(seconds: 12),
+      (_) => _verificarQueSigueAsignada(),
+    );
   }
 
   @override
   void dispose() {
+    _asignacionTimer?.cancel();
     _ubicacionManager?.stop();
     _mapController?.dispose();
     super.dispose();
+  }
+
+  Future<void> _verificarQueSigueAsignada() async {
+    if (_consultaReasignada || !mounted) return;
+
+    try {
+      final response = await http
+          .get(Uri.parse('$API_URL/consultas/${widget.consultaId}'))
+          .timeout(const Duration(seconds: 8));
+      if (response.statusCode != 200 || !mounted) return;
+
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final medicoActual = int.tryParse(data['medico_id']?.toString() ?? '');
+      final estado = (data['estado'] ?? '').toString().toLowerCase();
+      const estadosActivos = {'aceptada', 'en_camino', 'en_domicilio', 'atendiendo'};
+      if (medicoActual == widget.medicoId && estadosActivos.contains(estado)) {
+        return;
+      }
+
+      _consultaReasignada = true;
+      _asignacionTimer?.cancel();
+      _ubicacionManager?.stop();
+      ActiveConsultationService.instance.limpiar();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('consulta_activa_id');
+      if (!mounted) return;
+
+      DocYaSnackbar.show(
+        context,
+        title: 'Consulta reasignada',
+        message: 'Esta consulta fue reasignada a otro profesional.',
+        type: SnackType.info,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+    } catch (_) {
+      // Si no hay red conservamos la pantalla: nunca descartamos una consulta
+      // válida por un error transitorio de conexión.
+    }
   }
 
   Future<void> _prepararMarkers() async {
@@ -228,6 +289,7 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
       setState(() {
         _pagado = data["pagado"] ?? false;
         _metodoPago = data["metodo"] ?? "";
+        _montoACobrar = (data["monto_a_cobrar"] as num?)?.round();
       });
     } catch (e) {
       debugPrint("Error verificando pago en camino: $e");
@@ -240,6 +302,46 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
       _medicoLatLng = LatLng(pos.latitude, pos.longitude);
     });
     _fitBounds();
+    final distancia = Geolocator.distanceBetween(
+      pos.latitude,
+      pos.longitude,
+      widget.lat,
+      widget.lng,
+    );
+    if (!_avisoLlegadaMostrado &&
+        pos.accuracy <= 100 &&
+        distancia <= _distanciaMinimaLlegadaMetros) {
+      _avisoLlegadaMostrado = true;
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _mostrarAvisoLlegada());
+    }
+  }
+
+  Future<void> _mostrarAvisoLlegada() async {
+    if (!mounted) return;
+    final confirmar = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        actionsOverflowDirection: VerticalDirection.down,
+        title: const Text('Parece que llegaste'),
+        content: const Text(
+          'Estás a menos de 100 metros del domicilio. Confirmá solamente cuando hayas llegado; mientras tanto podés llamar o escribirle al paciente desde esta pantalla.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Todavía estoy llegando'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Confirmar llegada'),
+          ),
+        ],
+      ),
+    );
+    if (confirmar == true) await _llegueAlDomicilio();
   }
 
   void _onMapCreated(GoogleMapController controller) {
@@ -444,6 +546,7 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
             medicoId: widget.medicoId,
             pacienteUuid: widget.pacienteUuid,
             pacienteNombre: widget.pacienteNombre,
+            solicitanteNombre: widget.solicitanteNombre,
             direccion: widget.direccion,
             telefono: widget.telefono,
             motivo: widget.motivo,
@@ -572,10 +675,15 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
     }
 
     if (_metodoPago == "efectivo") {
+      final monto = _montoACobrar;
       return _infoBanner(
         icon: PhosphorIconsRegular.money,
-        title: "Cobro en efectivo",
-        subtitle: "Recordá cobrar al finalizar la atención",
+        title: monto == null
+            ? "Cobro en efectivo"
+            : "Cobrar \$${_formatearMonto(monto)} en efectivo",
+        subtitle: monto == null
+            ? "Estamos obteniendo la tarifa confirmada"
+            : "Tarifa fijada según la hora en que aceptaste la consulta",
         borderColor: warningColor.withOpacity(0.32),
         bgColor: warningColor.withOpacity(0.08),
         iconColor: warningColor,
@@ -600,6 +708,82 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
       borderColor: Colors.white.withOpacity(0.10),
       bgColor: Colors.white.withOpacity(0.04),
       iconColor: textMuted,
+    );
+  }
+
+  String _formatearMonto(int monto) {
+    return monto.toString().replaceAllMapped(
+          RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+          (match) => '${match[1]}.',
+        );
+  }
+
+  Widget _motivoDesplegable() {
+    final motivo = widget.motivo.trim().isEmpty
+        ? 'Sin motivo especificado'
+        : widget.motivo.trim();
+    final esLargo = motivo.length > 90;
+    return Container(
+      decoration: BoxDecoration(
+        color: primaryColor.withOpacity(0.06),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: primaryColor.withOpacity(0.24)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: esLargo
+            ? () => setState(() => _motivoExpandido = !_motivoExpandido)
+            : null,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(PhosphorIconsRegular.heartbeat,
+                  color: primaryColor, size: 20),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Motivo de la consulta',
+                        style: GoogleFonts.manrope(
+                            color: textMain,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 4),
+                    Text(motivo,
+                        maxLines: _motivoExpandido || !esLargo ? null : 2,
+                        overflow: _motivoExpandido || !esLargo
+                            ? TextOverflow.visible
+                            : TextOverflow.ellipsis,
+                        style: GoogleFonts.manrope(
+                            color: textMuted, fontSize: 12.5, height: 1.4)),
+                    if (esLargo) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                          _motivoExpandido
+                              ? 'Ver menos'
+                              : 'Ver motivo completo',
+                          style: GoogleFonts.manrope(
+                              color: primaryColor,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800)),
+                    ],
+                  ],
+                ),
+              ),
+              if (esLargo)
+                Icon(
+                    _motivoExpandido
+                        ? PhosphorIconsRegular.caretUp
+                        : PhosphorIconsRegular.caretDown,
+                    color: primaryColor,
+                    size: 18),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -777,269 +961,320 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
                       ],
                     ),
                   ),
-                  const Spacer(),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(24),
-                      child: BackdropFilter(
-                        filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                        child: Container(
-                          padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
-                          decoration: BoxDecoration(
-                            color: bgSurface.withOpacity(0.90),
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(
-                                color: glassBorder.withOpacity(0.35)),
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    width: 46,
-                                    height: 46,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: primaryColor.withOpacity(0.18),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(24),
+                        child: BackdropFilter(
+                          filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                          child: Container(
+                            padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+                            decoration: BoxDecoration(
+                              color: bgSurface.withOpacity(0.90),
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(
+                                  color: glassBorder.withOpacity(0.35)),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 46,
+                                      height: 46,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: primaryColor.withOpacity(0.18),
+                                      ),
+                                      child: Icon(
+                                        PhosphorIconsRegular.user,
+                                        color: primaryColor,
+                                        size: 21,
+                                      ),
                                     ),
-                                    child: Icon(
-                                      PhosphorIconsRegular.user,
-                                      color: primaryColor,
-                                      size: 21,
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            widget.pacienteNombre,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: GoogleFonts.manrope(
+                                              color: textMain,
+                                              fontSize: 19,
+                                              fontWeight: FontWeight.w800,
+                                              letterSpacing: -0.5,
+                                            ),
+                                          ),
+                                          if (widget.solicitanteNombre
+                                                  .trim()
+                                                  .isNotEmpty &&
+                                              widget.solicitanteNombre.trim() !=
+                                                  widget.pacienteNombre
+                                                      .trim()) ...[
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              'Solicitado por: ${widget.solicitanteNombre}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: GoogleFonts.manrope(
+                                                color: textMuted,
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ],
+                                          if (widget.pacienteEdad != null) ...[
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              '${widget.pacienteEdad} ${widget.pacienteEdad == 1 ? "año" : "años"}',
+                                              style: GoogleFonts.manrope(
+                                                color: primaryColor,
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                          ],
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            widget.direccion,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: GoogleFonts.manrope(
+                                              color: textMuted,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                          if (widget.indicacionesDomicilio
+                                              .trim()
+                                              .isNotEmpty) ...[
+                                            const SizedBox(height: 5),
+                                            Text(
+                                              'Acceso: ${widget.indicacionesDomicilio}',
+                                              maxLines: 3,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: GoogleFonts.manrope(
+                                                color: warningColor,
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w800,
+                                                height: 1.3,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
+                                    const SizedBox(width: 10),
+                                    Column(
                                       children: [
                                         Text(
-                                          widget.pacienteNombre,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
+                                          _etaLabel(),
                                           style: GoogleFonts.manrope(
-                                            color: textMain,
-                                            fontSize: 19,
+                                            color: primaryColor,
+                                            fontSize: 20,
                                             fontWeight: FontWeight.w800,
-                                            letterSpacing: -0.5,
                                           ),
                                         ),
-                                        const SizedBox(height: 2),
                                         Text(
-                                          widget.direccion,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
+                                          "ETA",
                                           style: GoogleFonts.manrope(
                                             color: textMuted,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w500,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
                                           ),
                                         ),
                                       ],
                                     ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Column(
-                                    children: [
-                                      Text(
-                                        _etaLabel(),
-                                        style: GoogleFonts.manrope(
-                                          color: primaryColor,
-                                          fontSize: 20,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                      Text(
-                                        "ETA",
-                                        style: GoogleFonts.manrope(
-                                          color: textMuted,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 14),
-                              Row(
-                                children: [
-                                  _buildProgressStep("Aceptada", true, false),
-                                  _buildProgressLine(true),
-                                  _buildProgressStep("En camino", true, true),
-                                  _buildProgressLine(false),
-                                  _buildProgressStep(
-                                      "En domicilio", false, false),
-                                  _buildProgressLine(false),
-                                  _buildProgressStep(
-                                      "Finalizada", false, false),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              _pagoBadgeInteligente(),
-                              const SizedBox(height: 10),
-                              _infoBanner(
-                                icon: PhosphorIconsRegular.phone,
-                                title: "Telefono del paciente",
-                                subtitle: _telefonoPaciente,
-                                borderColor: primaryColor.withOpacity(0.24),
-                                bgColor: primaryColor.withOpacity(0.06),
-                                iconColor: primaryColor,
-                              ),
-                              const SizedBox(height: 10),
-                              _infoBanner(
-                                icon: PhosphorIconsRegular.warning,
-                                title: "Al llegar, iniciá la consulta",
-                                subtitle:
-                                    "Presioná \"Llegué al domicilio\" recién cuando estés con el paciente.",
-                                borderColor: warningColor.withOpacity(0.28),
-                                bgColor: warningColor.withOpacity(0.08),
-                                iconColor: warningColor,
-                              ),
-                              const SizedBox(height: 10),
-                              OutlinedButton.icon(
-                                onPressed: _abrirChatPaciente,
-                                icon: Icon(
-                                  PhosphorIconsRegular.chatCircleText,
-                                  color: textMain,
+                                  ],
                                 ),
-                                label: Text(
-                                  "Chat con el paciente",
-                                  style: GoogleFonts.manrope(
+                                const SizedBox(height: 14),
+                                Row(
+                                  children: [
+                                    _buildProgressStep("Aceptada", true, false),
+                                    _buildProgressLine(true),
+                                    _buildProgressStep("En camino", true, true),
+                                    _buildProgressLine(false),
+                                    _buildProgressStep(
+                                        "En domicilio", false, false),
+                                    _buildProgressLine(false),
+                                    _buildProgressStep(
+                                        "Finalizada", false, false),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                _pagoBadgeInteligente(),
+                                const SizedBox(height: 10),
+                                _motivoDesplegable(),
+                                const SizedBox(height: 10),
+                                _infoBanner(
+                                  icon: PhosphorIconsRegular.phone,
+                                  title: "Telefono del paciente",
+                                  subtitle: _telefonoPaciente,
+                                  borderColor: primaryColor.withOpacity(0.24),
+                                  bgColor: primaryColor.withOpacity(0.06),
+                                  iconColor: primaryColor,
+                                ),
+                                const SizedBox(height: 10),
+                                _infoBanner(
+                                  icon: PhosphorIconsRegular.warning,
+                                  title: "Al llegar, iniciá la consulta",
+                                  subtitle:
+                                      "Presioná \"Llegué al domicilio\" recién cuando estés con el paciente.",
+                                  borderColor: warningColor.withOpacity(0.28),
+                                  bgColor: warningColor.withOpacity(0.08),
+                                  iconColor: warningColor,
+                                ),
+                                const SizedBox(height: 10),
+                                OutlinedButton.icon(
+                                  onPressed: _abrirChatPaciente,
+                                  icon: Icon(
+                                    PhosphorIconsRegular.chatCircleText,
                                     color: textMain,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
                                   ),
-                                ),
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(double.infinity, 48),
-                                  side: BorderSide(
-                                      color: Colors.white.withOpacity(0.14)),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(18),
-                                  ),
-                                  backgroundColor:
-                                      Colors.white.withOpacity(0.02),
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              OutlinedButton.icon(
-                                onPressed: widget.telefono.trim().isEmpty
-                                    ? null
-                                    : _llamarPaciente,
-                                icon: Icon(
-                                  PhosphorIconsRegular.phoneCall,
-                                  color: widget.telefono.trim().isEmpty
-                                      ? textMuted.withOpacity(0.55)
-                                      : textMain,
-                                ),
-                                label: Text(
-                                  "Llamar al paciente",
-                                  style: GoogleFonts.manrope(
-                                    color: widget.telefono.trim().isEmpty
-                                        ? textMuted.withOpacity(0.55)
-                                        : textMain,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(double.infinity, 48),
-                                  side: BorderSide(
-                                      color: Colors.white.withOpacity(0.14)),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(18),
-                                  ),
-                                  backgroundColor:
-                                      Colors.white.withOpacity(0.02),
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              OutlinedButton.icon(
-                                onPressed: _abrirEnGoogleMaps,
-                                icon: Icon(
-                                  PhosphorIconsRegular.paperPlaneTilt,
-                                  color: textMain,
-                                ),
-                                label: Text(
-                                  "Abrir en Google Maps",
-                                  style: GoogleFonts.manrope(
-                                    color: textMain,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(double.infinity, 48),
-                                  side: BorderSide(
-                                      color: Colors.white.withOpacity(0.14)),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(18),
-                                  ),
-                                  backgroundColor:
-                                      Colors.white.withOpacity(0.02),
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              if (!_puedeConfirmarLlegada())
-                                Padding(
-                                  padding:
-                                      const EdgeInsets.only(bottom: 10, top: 2),
-                                  child: Text(
-                                    _mensajeLlegada(),
+                                  label: Text(
+                                    "Chat con el paciente",
                                     style: GoogleFonts.manrope(
-                                      color: textMuted,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
+                                      color: textMain,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
                                     ),
                                   ),
-                                ),
-                              SizedBox(
-                                width: double.infinity,
-                                child: ElevatedButton(
-                                  onPressed: _cargandoLlegada ||
-                                          !_puedeConfirmarLlegada()
-                                      ? null
-                                      : _llegueAlDomicilio,
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: primaryColor,
-                                    disabledBackgroundColor:
-                                        primaryColor.withOpacity(0.45),
-                                    foregroundColor: textDark,
+                                  style: OutlinedButton.styleFrom(
                                     minimumSize:
-                                        const Size(double.infinity, 50),
-                                    elevation: 0,
+                                        const Size(double.infinity, 48),
+                                    side: BorderSide(
+                                        color: Colors.white.withOpacity(0.14)),
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(18),
                                     ),
+                                    backgroundColor:
+                                        Colors.white.withOpacity(0.02),
                                   ),
-                                  child: _cargandoLlegada
-                                      ? SizedBox(
-                                          width: 22,
-                                          height: 22,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2.4,
-                                            color: textDark,
-                                          ),
-                                        )
-                                      : Text(
-                                          "Llegué al domicilio",
-                                          style: GoogleFonts.manrope(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
                                 ),
-                              ),
-                            ],
+                                const SizedBox(height: 10),
+                                OutlinedButton.icon(
+                                  onPressed: widget.telefono.trim().isEmpty
+                                      ? null
+                                      : _llamarPaciente,
+                                  icon: Icon(
+                                    PhosphorIconsRegular.phoneCall,
+                                    color: widget.telefono.trim().isEmpty
+                                        ? textMuted.withOpacity(0.55)
+                                        : textMain,
+                                  ),
+                                  label: Text(
+                                    "Llamar al paciente",
+                                    style: GoogleFonts.manrope(
+                                      color: widget.telefono.trim().isEmpty
+                                          ? textMuted.withOpacity(0.55)
+                                          : textMain,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize:
+                                        const Size(double.infinity, 48),
+                                    side: BorderSide(
+                                        color: Colors.white.withOpacity(0.14)),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                    ),
+                                    backgroundColor:
+                                        Colors.white.withOpacity(0.02),
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                OutlinedButton.icon(
+                                  onPressed: _abrirEnGoogleMaps,
+                                  icon: Icon(
+                                    PhosphorIconsRegular.paperPlaneTilt,
+                                    color: textMain,
+                                  ),
+                                  label: Text(
+                                    "Abrir en Google Maps",
+                                    style: GoogleFonts.manrope(
+                                      color: textMain,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize:
+                                        const Size(double.infinity, 48),
+                                    side: BorderSide(
+                                        color: Colors.white.withOpacity(0.14)),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                    ),
+                                    backgroundColor:
+                                        Colors.white.withOpacity(0.02),
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                if (!_puedeConfirmarLlegada())
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                        bottom: 10, top: 2),
+                                    child: Text(
+                                      _mensajeLlegada(),
+                                      style: GoogleFonts.manrope(
+                                        color: textMuted,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: ElevatedButton(
+                                    onPressed: _cargandoLlegada ||
+                                            !_puedeConfirmarLlegada()
+                                        ? null
+                                        : _llegueAlDomicilio,
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: primaryColor,
+                                      disabledBackgroundColor:
+                                          primaryColor.withOpacity(0.45),
+                                      foregroundColor: textDark,
+                                      minimumSize:
+                                          const Size(double.infinity, 50),
+                                      elevation: 0,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(18),
+                                      ),
+                                    ),
+                                    child: _cargandoLlegada
+                                        ? SizedBox(
+                                            width: 22,
+                                            height: 22,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2.4,
+                                              color: textDark,
+                                            ),
+                                          )
+                                        : Text(
+                                            "Llegué al domicilio",
+                                            style: GoogleFonts.manrope(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                    ).animate().fadeIn(duration: 420.ms).slideY(begin: 0.14),
+                      ).animate().fadeIn(duration: 420.ms).slideY(begin: 0.14),
+                    ),
                   ),
                 ],
               ),

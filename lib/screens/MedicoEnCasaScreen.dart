@@ -15,6 +15,7 @@ import 'certificado_screen.dart';
 import 'receta_screen.dart';
 import 'historia_clinica_screen.dart';
 import 'medicacion_plan_screen.dart';
+import 'orden_desde_consulta_screen.dart';
 import 'home_menu.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -90,6 +91,7 @@ class MedicoEnCasaScreen extends StatefulWidget {
   final int medicoId;
   final String pacienteUuid;
   final String pacienteNombre;
+  final String solicitanteNombre;
   final String direccion;
   final String motivo;
   final String telefono;
@@ -112,6 +114,7 @@ class MedicoEnCasaScreen extends StatefulWidget {
     required this.medicoId,
     required this.pacienteUuid,
     required this.pacienteNombre,
+    this.solicitanteNombre = '',
     required this.direccion,
     required this.motivo,
     required this.telefono,
@@ -141,9 +144,12 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
   UbicacionMedicoManager? _ubicacionManager;
   bool _pagoConfirmado = false;
   String _metodoPago = "";
+  int? _montoACobrar;
   int _mensajesNoLeidos = 0;
   late List<Tab> _tabs;
   late List<Widget> _tabPages;
+  Timer? _asignacionTimer;
+  bool _consultaReasignada = false;
 
   bool get _esMedico {
     final tipo = widget.tipo.toLowerCase().trim();
@@ -154,11 +160,17 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
       widget.categoriaConsulta == 'pediatria' &&
       widget.pacienteMenorNombre.trim().isNotEmpty;
 
-  String get _pacienteAtendido =>
-      _esPediatrica ? widget.pacienteMenorNombre : widget.pacienteNombre;
+  bool get _esOtraPersona =>
+      widget.pacienteMenorNombre.trim().isNotEmpty ||
+      (widget.solicitanteNombre.trim().isNotEmpty &&
+          widget.solicitanteNombre.trim() != widget.pacienteNombre.trim());
+
+  String get _pacienteAtendido => widget.pacienteMenorNombre.trim().isNotEmpty
+      ? widget.pacienteMenorNombre
+      : widget.pacienteNombre;
 
   String get _detallePacienteAtendido {
-    if (!_esPediatrica) return '';
+    if (widget.pacienteMenorNombre.trim().isEmpty) return '';
     final partes = [
       if (widget.pacienteMenorDni.trim().isNotEmpty)
         'DNI ${widget.pacienteMenorDni}',
@@ -232,6 +244,27 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
       );
 
       _tabs.add(const Tab(
+        icon: Icon(PhosphorIconsRegular.clipboardText),
+        text: "Orden",
+      ));
+      _tabPages.add(
+        _tabBtn(
+          context,
+          "Generar orden médica",
+          PhosphorIconsRegular.clipboardText,
+          OrdenDesdeConsultaScreen(
+            pacienteUuid: widget.pacienteUuid,
+            consultaId: widget.consultaId,
+            pacienteNombre: _esOtraPersona ? _pacienteAtendido : null,
+            pacienteDni: _esOtraPersona ? widget.pacienteMenorDni : null,
+            pacienteFechaNacimiento:
+                _esOtraPersona ? widget.pacienteMenorFechaNacimiento : null,
+            pacienteSexo: _esOtraPersona ? widget.pacienteMenorSexo : null,
+          ),
+        ),
+      );
+
+      _tabs.add(const Tab(
         icon: Icon(PhosphorIconsRegular.firstAidKit),
         text: "Medicación",
       ));
@@ -265,7 +298,7 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
           pacienteUuid: widget.pacienteUuid,
           pacienteNombreAtendido: _pacienteAtendido,
           pacienteDetalleAtendido: _detallePacienteAtendido,
-          responsableNombre: widget.pacienteNombre,
+          responsableNombre: widget.solicitanteNombre,
           responsableVinculo: widget.responsableVinculo,
           esPediatrica: _esPediatrica,
         ),
@@ -303,6 +336,45 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
     _ubicacionManager!.start();
     _verificarPago();
     _verificarMensajes();
+    _verificarQueSigueAsignada();
+    _asignacionTimer = Timer.periodic(
+      const Duration(seconds: 12),
+      (_) => _verificarQueSigueAsignada(),
+    );
+  }
+
+  Future<void> _verificarQueSigueAsignada() async {
+    if (_consultaReasignada || !mounted) return;
+    try {
+      final response = await http
+          .get(Uri.parse('$API_URL/consultas/${widget.consultaId}'))
+          .timeout(const Duration(seconds: 8));
+      if (response.statusCode != 200 || !mounted) return;
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final medicoActual = int.tryParse(data['medico_id']?.toString() ?? '');
+      final estado = (data['estado'] ?? '').toString().toLowerCase();
+      const estadosActivos = {'aceptada', 'en_camino', 'en_domicilio', 'atendiendo'};
+      if (medicoActual == widget.medicoId && estadosActivos.contains(estado)) {
+        return;
+      }
+
+      _consultaReasignada = true;
+      _asignacionTimer?.cancel();
+      _ubicacionManager?.stop();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('consulta_activa_id');
+      if (!mounted) return;
+      DocYaSnackbar.show(
+        context,
+        title: 'Consulta reasignada',
+        message: 'Esta consulta fue reasignada a otro profesional.',
+        type: SnackType.info,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+    } catch (_) {
+      // Sin conexión no cerramos una consulta que podría continuar vigente.
+    }
   }
 
   Future<void> _verificarPago() async {
@@ -315,6 +387,7 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
         setState(() {
           _pagoConfirmado = data["pagado"] ?? false;
           _metodoPago = data["metodo"] ?? "";
+          _montoACobrar = (data["monto_a_cobrar"] as num?)?.round();
         });
       }
     } catch (e) {
@@ -724,14 +797,17 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
                                             letterSpacing: -0.5,
                                           ),
                                         ),
-                                        if (_esPediatrica) ...[
+                                        if (_esOtraPersona) ...[
                                           const SizedBox(height: 5),
                                           Text(
                                             [
                                               if (_detallePacienteAtendido
                                                   .isNotEmpty)
                                                 _detallePacienteAtendido,
-                                              'Responsable: ${widget.pacienteNombre}',
+                                              if (widget.solicitanteNombre
+                                                  .trim()
+                                                  .isNotEmpty)
+                                                'Solicitado por: ${widget.solicitanteNombre}',
                                               if (widget.responsableVinculo
                                                   .trim()
                                                   .isNotEmpty)
@@ -859,6 +935,10 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
                       ),
                       child: TabBar(
                         controller: _tabController,
+                        isScrollable: true,
+                        tabAlignment: TabAlignment.start,
+                        labelPadding:
+                            const EdgeInsets.symmetric(horizontal: 14),
                         labelColor: primaryColor,
                         unselectedLabelColor: textMuted,
                         indicatorColor: primaryColor,
@@ -1021,8 +1101,11 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
     }
 
     if (_metodoPago == "efectivo") {
+      final monto = _montoACobrar;
       return _pagoBadge(
-        text: "💵 Cobro pendiente (efectivo)",
+        text: monto == null
+            ? "💵 Cobro pendiente (efectivo)"
+            : "💵 Cobrar al paciente: \$${_formatearMonto(monto)} en efectivo",
         color: const Color(0xFFFBBF24), // Ambar
       );
     }
@@ -1038,6 +1121,13 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
       text: "⏳ Procesando pago...",
       color: textMuted,
     );
+  }
+
+  String _formatearMonto(int monto) {
+    return monto.toString().replaceAllMapped(
+          RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+          (match) => '${match[1]}.',
+        );
   }
 
   Widget _infoTile(IconData icon, String value) => Padding(
@@ -1185,6 +1275,7 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
 
   @override
   void dispose() {
+    _asignacionTimer?.cancel();
     _posSub?.cancel();
     _ubicacionManager?.stop();
     _tabController.dispose();
