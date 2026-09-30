@@ -16,6 +16,7 @@ import '../widgets/pro_ui.dart';
 import 'dashboard_screen.dart';
 import 'editar_alias_screen.dart';
 import 'login_screen_pro.dart';
+import 'perfil_profesional_screen.dart';
 
 class PerfilScreen extends StatefulWidget {
   final String nombreUsuario;
@@ -418,6 +419,23 @@ class _PerfilScreenState extends State<PerfilScreen> {
                         );
                       },
                     ).animate().fadeIn(duration: 500.ms).slideY(begin: 0.12),
+                    const SizedBox(height: 12),
+                    _actionCard(
+                      icon: PhosphorIconsRegular.identificationCard,
+                      title: 'Mi perfil profesional',
+                      subtitle:
+                          'Gestioná matrículas, especialidades y tu formación médica.',
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => PerfilProfesionalScreen(
+                              medicoId: widget.medicoId,
+                            ),
+                          ),
+                        );
+                      },
+                    ).animate().fadeIn(duration: 510.ms).slideY(begin: 0.12),
                     if (widget.onComoFunciona != null) ...[
                       const SizedBox(height: 12),
                       _actionCard(
