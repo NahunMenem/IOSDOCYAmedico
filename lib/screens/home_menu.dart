@@ -1,16 +1,20 @@
+import 'dart:convert';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../widgets/docya_snackbar.dart';
 import '../widgets/pro_ui.dart';
+import '../globals.dart';
 import 'herramientas_screen.dart';
 import 'historial_screen.dart';
 import 'inicio_screen.dart';
 import 'perfil_screen.dart';
+import 'perfil_profesional_screen.dart';
 import 'teleconsultas_pendientes_screen.dart';
 
 class HomeMenu extends StatefulWidget {
@@ -29,8 +33,10 @@ class HomeMenu extends StatefulWidget {
 
 class _HomeMenuState extends State<HomeMenu> {
   int _selectedIndex = 0;
+  int _historialRevision = 0;
   String _tipoProfesional = 'medico';
   bool _modalComoFuncionaMostrado = false;
+  bool _perfilProfesionalPromptMostrado = false;
   final PageController _comoFuncionaController = PageController();
 
   static const List<String> _imagenesComoFuncionaPro = [
@@ -55,7 +61,7 @@ class _HomeMenuState extends State<HomeMenu> {
     super.initState();
     _cargarTipoProfesional();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _mostrarComoFuncionaProSiCorresponde();
+      _mostrarPerfilProfesionalSiCorresponde();
     });
   }
 
@@ -78,6 +84,107 @@ class _HomeMenuState extends State<HomeMenu> {
     return prefs.getBool('disponible') ?? false;
   }
 
+  Future<void> _mostrarPerfilProfesionalSiCorresponde() async {
+    if (!mounted || _perfilProfesionalPromptMostrado) return;
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool('docya_pro_perfil_profesional_prompt_v1') ?? false) {
+      _mostrarComoFuncionaProSiCorresponde();
+      return;
+    }
+
+    // No interrumpimos a un médico que ya se declaró disponible. Puede abrir
+    // el perfil cuando termine la atención, como también sucede en las apps
+    // anteriores que no conocen este flujo.
+    if (prefs.getBool('disponible') ?? false) {
+      _mostrarComoFuncionaProSiCorresponde();
+      return;
+    }
+
+    try {
+      final token = prefs.getString('token') ??
+          prefs.getString('auth_token_medico') ??
+          '';
+      final response = await http.get(
+        Uri.parse('$API_URL/auth/medico/${widget.userId}/credenciales'),
+        headers: {
+          'Content-Type': 'application/json',
+          if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
+      );
+      if (!mounted || response.statusCode != 200) {
+        _mostrarComoFuncionaProSiCorresponde();
+        return;
+      }
+      final profile = jsonDecode(response.body) as Map<String, dynamic>;
+      if (profile['migration_pending'] == true) {
+        _mostrarComoFuncionaProSiCorresponde();
+        return;
+      }
+      final licenses = profile['matriculas'] as List? ?? const [];
+      final specialties = profile['especialidades'] as List? ?? const [];
+      final noSpecialty = profile['declara_sin_especialidad'] == true;
+      final hasUnspecifiedTraining = specialties.any(
+        (item) => item is Map && item['estado_formacion'] == 'no_declarado',
+      );
+      final needsProfile = licenses.isEmpty ||
+          (!noSpecialty && specialties.isEmpty) ||
+          hasUnspecifiedTraining;
+      if (!needsProfile) {
+        await prefs.setBool('docya_pro_perfil_profesional_prompt_v1', true);
+        _mostrarComoFuncionaProSiCorresponde();
+        return;
+      }
+      _perfilProfesionalPromptMostrado = true;
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: ProPalette.bgSurface,
+          title: Text(
+            'Completá tu perfil profesional',
+            style: GoogleFonts.manrope(
+              color: ProPalette.textMain,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          content: Text(
+            'Actualizá matrículas, especialidades y formación. Tus recetas, certificados y consultas siguen funcionando como siempre.',
+            style: GoogleFonts.manrope(
+              color: ProPalette.textMuted,
+              height: 1.45,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Más tarde'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        PerfilProfesionalScreen(medicoId: widget.userId),
+                  ),
+                );
+              },
+              child: const Text('Completar ahora'),
+            ),
+          ],
+        ),
+      );
+      await prefs.setBool('docya_pro_perfil_profesional_prompt_v1', true);
+    } catch (_) {
+      // Es un complemento de la nueva app: un error de red jamás debe afectar
+      // el inicio de sesión ni una consulta disponible.
+    } finally {
+      _mostrarComoFuncionaProSiCorresponde();
+    }
+  }
+
   void _bloquearNavegacion() {
     DocYaSnackbar.show(
       context,
@@ -91,7 +198,10 @@ class _HomeMenuState extends State<HomeMenu> {
     return [
       InicioScreen(userId: widget.userId),
       TeleconsultasPendientesScreen(medicoId: int.parse(widget.userId)),
-      HistorialScreen(medicoId: int.parse(widget.userId)),
+      HistorialScreen(
+        medicoId: int.parse(widget.userId),
+        refreshRevision: _historialRevision,
+      ),
       HerramientasScreen(medicoId: widget.userId),
       PerfilScreen(
         nombreUsuario: widget.nombreUsuario,
@@ -327,7 +437,10 @@ class _HomeMenuState extends State<HomeMenu> {
       return;
     }
 
-    setState(() => _selectedIndex = index);
+    setState(() {
+      _selectedIndex = index;
+      if (index == 2) _historialRevision++;
+    });
   }
 
   @override
