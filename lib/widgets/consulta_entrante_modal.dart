@@ -44,6 +44,16 @@ String _normalizarTipoProfesional(Map<String, dynamic> datos) {
   return 'medico';
 }
 
+int? _montoEntero(dynamic value) {
+  if (value is num) return value.round();
+  return int.tryParse(value?.toString() ?? '');
+}
+
+String _pesos(int monto) => monto.toString().replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+      (match) => '${match[1]}.',
+    );
+
 void _resetModalConsultaGuard() {
   _modalConsultaAbierto = false;
   _modalConsultaAbiertoDesde = null;
@@ -286,6 +296,29 @@ Future<bool?> mostrarConsultaEntrante(
     final distanciaInfo =
         '${datosMap["distancia_km"] ?? "?"} km • ${datosMap["tiempo_estimado_min"] ?? "?"} min';
     final tipo = _normalizarTipoProfesional(datosMap);
+    var metodoPago = (datosMap['metodo_pago'] ?? '').toString().toLowerCase();
+    var montoPaciente = _montoEntero(
+      datosMap['monto_a_cobrar'] ?? datosMap['precio_final'],
+    );
+    var honorarioProfesional = _montoEntero(
+      datosMap['monto_profesional'] ?? datosMap['neto_profesional'],
+    );
+
+    // El estado de pago expone el importe ya fijado en la consulta. Así el
+    // médico ve su honorario y, si es efectivo, el total que debe cobrar.
+    try {
+      final pagoRes = await http
+          .get(Uri.parse('$API_URL/consultas/${datosMap["id"]}/estado_pago'))
+          .timeout(const Duration(seconds: 3));
+      if (pagoRes.statusCode == 200) {
+        final pago = jsonDecode(pagoRes.body) as Map<String, dynamic>;
+        metodoPago = (pago['metodo'] ?? metodoPago).toString().toLowerCase();
+        montoPaciente ??= _montoEntero(pago['monto_a_cobrar']);
+        honorarioProfesional ??= _montoEntero(pago['monto_profesional']);
+      }
+    } catch (_) {
+      // El modal sigue siendo utilizable aunque no se pueda obtener el detalle.
+    }
 
     if (datosMap['estado'] == 'aceptada' ||
         datosMap['estado'] == 'en_camino' ||
@@ -334,7 +367,7 @@ Future<bool?> mostrarConsultaEntrante(
       return null;
     }
 
-    // Avisar al backend que el médico abrió el modal → extiende expira_en 5 min
+    // Avisar al backend que el médico abrió el modal → extiende la ventana a 10 min
     try {
       await http
           .post(
@@ -567,37 +600,34 @@ Future<bool?> mostrarConsultaEntrante(
                                     distanciaInfo,
                                     compact: compact,
                                   ),
-                                  if ((datosMap['metodo_pago'] ?? '')
+                                  if (datosMap['paciente_edad'] != null &&
+                                      datosMap['paciente_edad']
                                           .toString()
-                                          .toLowerCase() ==
-                                      'transferencia')
+                                          .isNotEmpty)
+                                    _metricPill(
+                                      PhosphorIconsRegular.cake,
+                                      '${datosMap['paciente_edad']} años',
+                                      compact: compact,
+                                    ),
+                                  if (metodoPago == 'transferencia')
                                     _metricPill(
                                       PhosphorIconsRegular.bank,
                                       'Transferencia pagada',
                                       compact: compact,
                                     ),
-                                  if ((datosMap['metodo_pago'] ?? '')
-                                          .toString()
-                                          .toLowerCase() ==
-                                      'tarjeta')
+                                  if (metodoPago == 'tarjeta')
                                     _metricPill(
                                       PhosphorIconsRegular.creditCard,
                                       'Pago por la app',
                                       compact: compact,
                                     ),
-                                  if ((datosMap['metodo_pago'] ?? '')
-                                          .toString()
-                                          .toLowerCase() ==
-                                      'saldo_mp')
+                                  if (metodoPago == 'saldo_mp')
                                     _metricPill(
                                       PhosphorIconsRegular.wallet,
                                       'Saldo Mercado Pago',
                                       compact: compact,
                                     ),
-                                  if ((datosMap['metodo_pago'] ?? '')
-                                          .toString()
-                                          .toLowerCase() ==
-                                      'efectivo')
+                                  if (metodoPago == 'efectivo')
                                     _metricPill(
                                       PhosphorIconsRegular.money,
                                       'Cobrar en efectivo',
@@ -606,16 +636,23 @@ Future<bool?> mostrarConsultaEntrante(
                                 ],
                               ),
                               SizedBox(height: gapSmall),
+                              if (honorarioProfesional != null)
+                                _resumenHonorarioEntrante(
+                                  honorario: honorarioProfesional,
+                                  montoPaciente: montoPaciente,
+                                  esEfectivo: metodoPago == 'efectivo',
+                                  compact: compact,
+                                ),
+                              if (honorarioProfesional != null)
+                                SizedBox(height: gapSmall),
                               _infoTile(
                                 PhosphorIconsRegular.mapPin,
                                 'Direccion',
                                 datosMap['direccion'] ?? '-',
                                 compact: compact,
                               ),
-                              _infoTile(
-                                PhosphorIconsRegular.heartbeat,
-                                'Motivo',
-                                datosMap['motivo'] ?? '-',
+                              _motivoTile(
+                                (datosMap['motivo'] ?? '-').toString(),
                                 compact: compact,
                               ),
                               if (tipo == 'enfermero')
@@ -970,6 +1007,66 @@ Widget _metricPill(IconData icon, String text, {bool compact = false}) {
   );
 }
 
+Widget _resumenHonorarioEntrante({
+  required int honorario,
+  required int? montoPaciente,
+  required bool esEfectivo,
+  bool compact = false,
+}) {
+  final titleSize = compact ? 11.0 : 12.0;
+  final amountSize = compact ? 16.0 : 18.0;
+
+  Widget amount(String label, int amount, {bool highlight = false}) => Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: GoogleFonts.manrope(
+                color: const Color(0xFF64748B),
+                fontSize: titleSize,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '\$${_pesos(amount)}',
+              style: GoogleFonts.manrope(
+                color: highlight
+                    ? const Color(0xFF047857)
+                    : const Color(0xFF0F172A),
+                fontSize: amountSize,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ],
+        ),
+      );
+
+  return Container(
+    width: double.infinity,
+    padding: EdgeInsets.all(compact ? 10 : 12),
+    decoration: BoxDecoration(
+      color: const Color(0xFFECFDF5),
+      borderRadius: BorderRadius.circular(compact ? 14 : 16),
+      border: Border.all(color: const Color(0xFFA7F3D0)),
+    ),
+    child: Row(
+      children: [
+        if (esEfectivo && montoPaciente != null) ...[
+          amount('Cobrar al paciente', montoPaciente),
+          Container(
+              width: 1,
+              height: compact ? 36 : 40,
+              color: const Color(0xFFA7F3D0)),
+          SizedBox(width: compact ? 10 : 12),
+        ],
+        amount('Tu honorario neto', honorario, highlight: true),
+      ],
+    ),
+  );
+}
+
 Widget _recordatorioDescartables(String motivo, {bool compact = false}) {
   final m = motivo.toLowerCase();
   final esInyectable = m.contains('inyec') ||
@@ -1086,6 +1183,90 @@ Widget _recordatorioDescartables(String motivo, {bool compact = false}) {
       ],
     ),
   );
+}
+
+Widget _motivoTile(String motivo, {bool compact = false}) {
+  return _MotivoEntranteTile(motivo: motivo, compact: compact);
+}
+
+class _MotivoEntranteTile extends StatefulWidget {
+  final String motivo;
+  final bool compact;
+
+  const _MotivoEntranteTile({required this.motivo, required this.compact});
+
+  @override
+  State<_MotivoEntranteTile> createState() => _MotivoEntranteTileState();
+}
+
+class _MotivoEntranteTileState extends State<_MotivoEntranteTile> {
+  bool _expandido = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final esLargo = widget.motivo.length > 90;
+    return InkWell(
+      borderRadius: BorderRadius.circular(widget.compact ? 16 : 18),
+      onTap: esLargo ? () => setState(() => _expandido = !_expandido) : null,
+      child: Container(
+        margin: EdgeInsets.only(bottom: widget.compact ? 8 : 10),
+        padding: EdgeInsets.all(widget.compact ? 12 : 14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(widget.compact ? 16 : 18),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: widget.compact ? 36 : 40,
+            height: widget.compact ? 36 : 40,
+            decoration: BoxDecoration(
+              color: const Color(0xFFE7FAF7),
+              borderRadius: BorderRadius.circular(widget.compact ? 12 : 14),
+            ),
+            child: Icon(PhosphorIconsRegular.heartbeat,
+                color: const Color(0xFF14B8A6), size: widget.compact ? 18 : 20),
+          ),
+          SizedBox(width: widget.compact ? 10 : 12),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Motivo',
+                  style: GoogleFonts.manrope(
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFF0F172A),
+                      fontSize: widget.compact ? 12 : 13)),
+              SizedBox(height: widget.compact ? 2 : 4),
+              Text(widget.motivo,
+                  maxLines: _expandido || !esLargo ? null : 2,
+                  overflow: _expandido || !esLargo
+                      ? TextOverflow.visible
+                      : TextOverflow.ellipsis,
+                  style: GoogleFonts.manrope(
+                      color: const Color(0xFF475569),
+                      fontSize: widget.compact ? 12.5 : 13.5,
+                      height: 1.35)),
+              if (esLargo) ...[
+                const SizedBox(height: 5),
+                Text(_expandido ? 'Ver menos' : 'Ver motivo completo',
+                    style: GoogleFonts.manrope(
+                        color: const Color(0xFF14B8A6),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800)),
+              ],
+            ]),
+          ),
+          if (esLargo)
+            Icon(
+                _expandido
+                    ? PhosphorIconsRegular.caretUp
+                    : PhosphorIconsRegular.caretDown,
+                color: const Color(0xFF14B8A6),
+                size: 17),
+        ]),
+      ),
+    );
+  }
 }
 
 Widget _infoTile(IconData icon, String title, String value,

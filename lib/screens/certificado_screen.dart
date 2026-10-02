@@ -195,6 +195,55 @@ const List<_CertTemplate> _templates = [
       ),
     ],
   ),
+  _CertTemplate(
+    id: 'buena_salud',
+    title: 'Certificado de buena salud',
+    subtitle: 'Constancia clínica para universidad o institución.',
+    blurb: 'Incluye fecha de evaluación e institución de destino.',
+    icon: PhosphorIconsRegular.heart,
+    requiresDiagnosis: false,
+    fields: [
+      _CertFieldSchema(
+        key: 'fecha_evaluacion',
+        label: 'Fecha de evaluación',
+        hint: 'AAAA-MM-DD',
+        kind: _CertFieldKind.date,
+      ),
+      _CertFieldSchema(
+        key: 'destino_certificado',
+        label: 'Presentar ante',
+        hint: 'Ej: Universidad, facultad o institución',
+      ),
+    ],
+  ),
+  _CertTemplate(
+    id: 'apto_fisico',
+    title: 'Certificado de aptitud física',
+    subtitle: 'Para actividad recreativa o institucional indicada.',
+    blurb: 'No aplica para licencia de conducir, armas ni competencia federada.',
+    icon: PhosphorIconsRegular.barbell,
+    requiresDiagnosis: false,
+    fields: [
+      _CertFieldSchema(
+        key: 'fecha_evaluacion',
+        label: 'Fecha de evaluación',
+        hint: 'AAAA-MM-DD',
+        kind: _CertFieldKind.date,
+      ),
+      _CertFieldSchema(
+        key: 'actividad',
+        label: 'Actividad física',
+        hint: 'Ej: Educación física universitaria o gimnasio recreativo',
+      ),
+      _CertFieldSchema(
+        key: 'restricciones',
+        label: 'Restricciones u observaciones',
+        hint: 'Sin restricciones, o indicar las que correspondan',
+        required: false,
+        maxLines: 3,
+      ),
+    ],
+  ),
 ];
 
 class CertificadoScreen extends StatefulWidget {
@@ -202,6 +251,7 @@ class CertificadoScreen extends StatefulWidget {
   final int medicoId;
   final String pacienteUuid;
   final String pacienteNombre;
+  final String pacienteDetalle;
 
   const CertificadoScreen({
     super.key,
@@ -209,6 +259,7 @@ class CertificadoScreen extends StatefulWidget {
     required this.medicoId,
     required this.pacienteUuid,
     required this.pacienteNombre,
+    this.pacienteDetalle = '',
   });
 
   @override
@@ -270,11 +321,15 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
       );
       if (!mounted) return;
       setState(() {
-        _pacienteNombre = [perfil.nombre, perfil.apellido]
-            .where((part) => part.trim().isNotEmpty)
-            .join(' ')
-            .trim();
-        _pacienteDetalle = '${perfil.tipoDocumento} ${perfil.nroDocumento}';
+        _pacienteNombre = widget.pacienteNombre.trim().isNotEmpty
+            ? widget.pacienteNombre.trim()
+            : [perfil.nombre, perfil.apellido]
+                .where((part) => part.trim().isNotEmpty)
+                .join(' ')
+                .trim();
+        _pacienteDetalle = widget.pacienteDetalle.trim().isNotEmpty
+            ? widget.pacienteDetalle.trim()
+            : '${perfil.tipoDocumento} ${perfil.nroDocumento}';
         _cargandoPaciente = false;
       });
     } catch (e) {

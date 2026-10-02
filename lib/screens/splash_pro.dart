@@ -8,6 +8,7 @@ import '../globals.dart';
 import '../services/active_consultation_service.dart';
 import '../services/consulta_navigation.dart';
 import '../widgets/force_update_dialog.dart';
+import 'home_menu.dart';
 import 'login_screen_pro.dart';
 
 class SplashPro extends StatefulWidget {
@@ -55,9 +56,11 @@ class _SplashProState extends State<SplashPro> {
           context: context,
           barrierDismissible: false,
           builder: (_) => ForceUpdateDialog(
-            mensaje: data["mensaje"],
-            urlAndroid: data["url_android"],
-            urlIos: data["url_ios"],
+            mensaje: (data["mensaje"] ??
+                    "Necesitás actualizar DocYa Pro para continuar.")
+                .toString(),
+            urlAndroid: (data["url_android"] ?? "").toString(),
+            urlIos: (data["url_ios"] ?? "").toString(),
           ),
         );
       } else {
@@ -74,6 +77,7 @@ class _SplashProState extends State<SplashPro> {
   Future<void> _goNext() async {
     final prefs = await SharedPreferences.getInstance();
     final medicoId = prefs.getString("medico_id") ?? "";
+    final authToken = (prefs.getString("auth_token_medico") ?? "").trim();
 
     // Fuente unificada: recupera tanto domicilio como teleconsulta aunque el
     // proceso haya muerto antes de guardar consulta_activa_id localmente.
@@ -131,6 +135,26 @@ class _SplashProState extends State<SplashPro> {
       } catch (e) {
         await prefs.remove("consulta_activa_id");
       }
+    }
+
+    // La sesión del profesional se conserva entre aperturas de la app. Al
+    // entrar al Home, InicioScreen reanuda la disponibilidad elegida y
+    // actualiza la ubicación actual antes de participar en asignaciones.
+    // No se inventa una sesión: el backend sigue validando el JWT en las
+    // operaciones protegidas y el cierre de sesión manual sigue intacto.
+    if (medicoId.isNotEmpty && authToken.isNotEmpty) {
+      final nombre = (prefs.getString("medico_nombre") ?? "Profesional").trim();
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => HomeMenu(
+            userId: medicoId,
+            nombreUsuario: nombre.isEmpty ? "Profesional" : nombre,
+          ),
+        ),
+      );
+      return;
     }
 
     // 👉 LOGIN NORMAL

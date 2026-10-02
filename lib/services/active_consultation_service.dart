@@ -26,6 +26,9 @@ class ActiveConsultationInfo {
   final double lng;
   final String pacienteUuid;
   final String pacienteNombre;
+  final String? pacienteFotoPerfil;
+  final String solicitanteNombre;
+  final int? pacienteEdad;
   final String pacienteTelefono;
   final String categoriaConsulta;
   final String pacienteMenorNombre;
@@ -50,6 +53,9 @@ class ActiveConsultationInfo {
     required this.lng,
     required this.pacienteUuid,
     required this.pacienteNombre,
+    this.pacienteFotoPerfil,
+    this.solicitanteNombre = '',
+    this.pacienteEdad,
     required this.pacienteTelefono,
     required this.categoriaConsulta,
     required this.pacienteMenorNombre,
@@ -78,6 +84,11 @@ class ActiveConsultationInfo {
       lng: (json['lng'] as num?)?.toDouble() ?? 0,
       pacienteUuid: (json['paciente_uuid'] ?? '').toString(),
       pacienteNombre: (json['paciente_nombre'] ?? 'Paciente').toString(),
+      pacienteFotoPerfil: (json['paciente_foto_perfil'] ?? '').toString().trim().isEmpty
+          ? null
+          : json['paciente_foto_perfil'].toString(),
+      solicitanteNombre: (json['solicitante_nombre'] ?? '').toString(),
+      pacienteEdad: int.tryParse(json['paciente_edad']?.toString() ?? ''),
       pacienteTelefono: (json['paciente_telefono'] ?? '').toString(),
       categoriaConsulta: (json['categoria_consulta'] ?? 'adultos').toString(),
       pacienteMenorNombre: (json['paciente_menor_nombre'] ?? '').toString(),
@@ -114,6 +125,8 @@ class ActiveConsultationService extends ChangeNotifier {
   ActiveConsultationInfo? _current;
   ActiveConsultationInfo? get current => _current;
   bool get tieneConsultaActiva => _current != null;
+  int _pantallasConsultaAbiertas = 0;
+  bool get ocultarBarGlobal => _pantallasConsultaAbiertas > 0;
 
   Future<void>? _refreshFuture;
   Timer? _pollTimer;
@@ -171,6 +184,21 @@ class ActiveConsultationService extends ChangeNotifier {
   void limpiar() {
     _current = null;
     _detenerPolling();
+    notifyListeners();
+  }
+
+  /// La barra sirve para volver a una consulta desde otras secciones, pero no
+  /// debe mostrarse dentro de la propia consulta porque tapa sus acciones
+  /// (Herramientas y Finalizar). El contador tolera rutas superpuestas sin
+  /// volver a mostrarla antes de tiempo.
+  void entrarEnPantallaConsulta() {
+    _pantallasConsultaAbiertas++;
+    notifyListeners();
+  }
+
+  void salirDePantallaConsulta() {
+    if (_pantallasConsultaAbiertas == 0) return;
+    _pantallasConsultaAbiertas--;
     notifyListeners();
   }
 

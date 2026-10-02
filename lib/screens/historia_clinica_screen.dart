@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:ui';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -53,9 +54,11 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
   final stt.SpeechToText _speech = stt.SpeechToText();
 
   bool _guardando = false;
-  bool _escuchando = false;
   bool _generandoIa = false;
   bool _speechInicializado = false;
+  bool _dictadoSolicitado = false;
+  Timer? _reinicioDictadoTimer;
+  String? _speechLocaleId;
   String _dictadoAntesDeEscuchar = '';
 
   final Color _bgBase = const Color(0xFF04151C);
@@ -80,6 +83,8 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
     _observacionCtrl.dispose();
     _diagnosticoCtrl.dispose();
     _dictadoCtrl.dispose();
+    _dictadoSolicitado = false;
+    _reinicioDictadoTimer?.cancel();
     _speech.cancel();
     super.dispose();
   }
@@ -97,9 +102,10 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
 
   Future<void> _alternarDictado() async {
     FocusScope.of(context).unfocus();
-    if (_escuchando) {
+    if (_dictadoSolicitado) {
+      setState(() => _dictadoSolicitado = false);
+      _reinicioDictadoTimer?.cancel();
       await _speech.stop();
-      if (mounted) setState(() => _escuchando = false);
       return;
     }
 
@@ -108,11 +114,20 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
         onStatus: (status) {
           if (!mounted) return;
           if (status == 'done' || status == 'notListening') {
-            setState(() => _escuchando = false);
+            _programarReinicioDictado();
           }
         },
-        onError: (_) {
-          if (mounted) setState(() => _escuchando = false);
+        onError: (error) {
+          if (!mounted) return;
+          if (error.permanent) {
+            setState(() => _dictadoSolicitado = false);
+            _showSnack(
+              'El reconocimiento de voz se detuvo. Revisá el permiso del micrófono.',
+              isError: true,
+            );
+          } else {
+            _programarReinicioDictado();
+          }
         },
       );
     }
@@ -125,44 +140,66 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
       return;
     }
 
-    final locales = await _speech.locales();
-    String? localeId;
-    for (final locale in locales) {
-      final normalized = locale.localeId.toLowerCase().replaceAll('-', '_');
-      if (normalized.startsWith('es_ar')) {
-        localeId = locale.localeId;
-        break;
-      }
-      if (localeId == null && normalized.startsWith('es')) {
-        localeId = locale.localeId;
+    if (_speechLocaleId == null) {
+      final locales = await _speech.locales();
+      for (final locale in locales) {
+        final normalized = locale.localeId.toLowerCase().replaceAll('-', '_');
+        if (normalized.startsWith('es_ar')) {
+          _speechLocaleId = locale.localeId;
+          break;
+        }
+        if (_speechLocaleId == null && normalized.startsWith('es')) {
+          _speechLocaleId = locale.localeId;
+        }
       }
     }
 
+    setState(() => _dictadoSolicitado = true);
+    await _iniciarEscucha();
+  }
+
+  void _programarReinicioDictado() {
+    if (!_dictadoSolicitado || !mounted) return;
+    _reinicioDictadoTimer?.cancel();
+    _reinicioDictadoTimer = Timer(const Duration(milliseconds: 450), () {
+      if (_dictadoSolicitado && mounted && !_speech.isListening) {
+        _iniciarEscucha();
+      }
+    });
+  }
+
+  Future<void> _iniciarEscucha() async {
+    if (!_dictadoSolicitado || !mounted || _speech.isListening) return;
     _dictadoAntesDeEscuchar = _dictadoCtrl.text.trim();
-    await _speech.listen(
-      onResult: (result) {
-        if (!mounted) return;
-        final reconocido = result.recognizedWords.trim();
-        final separador =
-            _dictadoAntesDeEscuchar.isNotEmpty && reconocido.isNotEmpty
-                ? ' '
-                : '';
-        setState(() {
-          _dictadoCtrl.text =
-              '$_dictadoAntesDeEscuchar$separador$reconocido'.trim();
-          _dictadoCtrl.selection = TextSelection.collapsed(
-            offset: _dictadoCtrl.text.length,
-          );
-        });
-      },
-      listenOptions: stt.SpeechListenOptions(
-        localeId: localeId,
-        listenMode: stt.ListenMode.dictation,
-        partialResults: true,
-        cancelOnError: false,
-      ),
-    );
-    if (mounted) setState(() => _escuchando = _speech.isListening);
+    try {
+      await _speech.listen(
+        onResult: (result) {
+          if (!mounted) return;
+          final reconocido = result.recognizedWords.trim();
+          final separador =
+              _dictadoAntesDeEscuchar.isNotEmpty && reconocido.isNotEmpty
+                  ? ' '
+                  : '';
+          setState(() {
+            _dictadoCtrl.text =
+                '$_dictadoAntesDeEscuchar$separador$reconocido'.trim();
+            _dictadoCtrl.selection = TextSelection.collapsed(
+              offset: _dictadoCtrl.text.length,
+            );
+          });
+        },
+        listenOptions: stt.SpeechListenOptions(
+          localeId: _speechLocaleId,
+          listenMode: stt.ListenMode.dictation,
+          partialResults: true,
+          cancelOnError: false,
+        ),
+        listenFor: const Duration(minutes: 5),
+        pauseFor: const Duration(seconds: 8),
+      );
+    } catch (_) {
+      _programarReinicioDictado();
+    }
   }
 
   bool get _hayContenidoClinico => [
@@ -204,7 +241,7 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
   }
 
   Future<void> _generarConIa() async {
-    if (_escuchando) await _alternarDictado();
+    if (_dictadoSolicitado) await _alternarDictado();
     final texto = _dictadoCtrl.text.trim();
     if (texto.length < 3) {
       _showSnack('Dictá o escribí primero el resumen de la consulta.',
@@ -611,7 +648,7 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
           ),
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 220),
-            child: _escuchando
+            child: _dictadoSolicitado
                 ? Padding(
                     key: const ValueKey('escuchando'),
                     padding: const EdgeInsets.only(top: 12),
@@ -628,15 +665,16 @@ class _HistoriaClinicaScreenState extends State<HistoriaClinicaScreen> {
               OutlinedButton.icon(
                 onPressed: _generandoIa ? null : _alternarDictado,
                 icon: Icon(
-                  _escuchando
+                  _dictadoSolicitado
                       ? PhosphorIconsRegular.stopCircle
                       : PhosphorIconsRegular.microphone,
                 ),
-                label: Text(_escuchando ? 'Detener' : 'Dictar por voz'),
+                label: Text(_dictadoSolicitado ? 'Detener' : 'Dictar por voz'),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: _escuchando ? Colors.redAccent : _accent,
+                  foregroundColor:
+                      _dictadoSolicitado ? Colors.redAccent : _accent,
                   side: BorderSide(
-                    color: (_escuchando ? Colors.redAccent : _primary)
+                    color: (_dictadoSolicitado ? Colors.redAccent : _primary)
                         .withValues(alpha: 0.65),
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 15),

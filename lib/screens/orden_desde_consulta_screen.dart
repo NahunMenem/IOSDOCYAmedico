@@ -7,11 +7,19 @@ import 'recetario_orden_screen.dart';
 class OrdenDesdeConsultaScreen extends StatefulWidget {
   final String pacienteUuid;
   final int consultaId;
+  final String? pacienteNombre;
+  final String? pacienteDni;
+  final String? pacienteFechaNacimiento;
+  final String? pacienteSexo;
 
   const OrdenDesdeConsultaScreen({
     super.key,
     required this.pacienteUuid,
     required this.consultaId,
+    this.pacienteNombre,
+    this.pacienteDni,
+    this.pacienteFechaNacimiento,
+    this.pacienteSexo,
   });
 
   @override
@@ -33,14 +41,27 @@ class _OrdenDesdeConsultaScreenState extends State<OrdenDesdeConsultaScreen> {
     final perfil = await service.getPacienteDesdeConsulta(widget.pacienteUuid);
     final pacienteId =
         await service.ensurePacienteDesdeConsulta(widget.pacienteUuid);
+    final nombreAtendido = (widget.pacienteNombre ?? '').trim();
+    final partes = nombreAtendido.split(RegExp(r'\s+'));
+    final usaPersonaAtendida = nombreAtendido.isNotEmpty;
     return RecetarioPaciente(
       id: pacienteId,
-      nombre: perfil.nombre,
-      apellido: perfil.apellido,
+      nombre: usaPersonaAtendida ? partes.first : perfil.nombre,
+      apellido: usaPersonaAtendida
+          ? (partes.length > 1 ? partes.sublist(1).join(' ') : 'Sin apellido')
+          : perfil.apellido,
       tipoDocumento: perfil.tipoDocumento,
-      nroDocumento: perfil.nroDocumento,
-      sexo: perfil.sexo,
-      fechaNacimiento: perfil.fechaNacimiento,
+      nroDocumento:
+          usaPersonaAtendida && (widget.pacienteDni ?? '').trim().isNotEmpty
+              ? widget.pacienteDni!.trim()
+              : perfil.nroDocumento,
+      sexo: usaPersonaAtendida && (widget.pacienteSexo ?? '').trim().isNotEmpty
+          ? widget.pacienteSexo!.trim()
+          : perfil.sexo,
+      fechaNacimiento: usaPersonaAtendida &&
+              (widget.pacienteFechaNacimiento ?? '').trim().isNotEmpty
+          ? widget.pacienteFechaNacimiento!.trim()
+          : perfil.fechaNacimiento,
       telefono: perfil.telefono,
       email: perfil.email,
       obraSocial: perfil.obraSocial,

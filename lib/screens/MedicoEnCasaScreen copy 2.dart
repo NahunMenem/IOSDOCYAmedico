@@ -62,7 +62,6 @@ class UbicacionMedicoManager {
 
 StreamSubscription<Position>? _posSub;
 
-
 class MedicoEnCasaScreen extends StatefulWidget {
   final VoidCallback? onFinalizar;
   final int consultaId;
@@ -76,7 +75,6 @@ class MedicoEnCasaScreen extends StatefulWidget {
   final double lng;
   final UbicacionMedicoManager? ubicacionManager;
   final String tipo; // medico / enfermero
-
 
   const MedicoEnCasaScreen({
     super.key,
@@ -94,7 +92,6 @@ class MedicoEnCasaScreen extends StatefulWidget {
     this.onFinalizar,
   });
 
-
   @override
   State<MedicoEnCasaScreen> createState() => _MedicoEnCasaScreenState();
 }
@@ -111,7 +108,6 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
   int _mensajesNoLeidos = 0;
   late List<Tab> _tabs;
   late List<Widget> _tabPages;
-
 
   @override
   void initState() {
@@ -201,7 +197,6 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
       });
     });
 
-
     _ubicacionManager = UbicacionMedicoManager(
       medicoId: widget.medicoId,
       consultaId: widget.consultaId, // 👈 ESTE DATO
@@ -211,8 +206,6 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
     _verificarPago();
     _verificarMensajes();
   }
-
-
 
   Future<void> _verificarPago() async {
     try {
@@ -310,7 +303,6 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
     }
   }
 
-
   Future<void> _abrirEnGoogleMaps(String direccion) async {
     final query = Uri.encodeComponent(direccion);
     final googleMapsApp = Uri.parse("comgooglemaps://?q=$query");
@@ -361,7 +353,7 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
         extendBodyBehindAppBar: true,
         appBar: AppBar(
           automaticallyImplyLeading: false, // ❌ Ocultamos botón atrás
-          title: Image.asset("assets/DOCYAPROBLANCO.png", height: 38),
+          title: Image.asset("assets/docyapro_definitivo.png", height: 38),
           centerTitle: true,
           backgroundColor: Colors.transparent,
           elevation: 0,
@@ -407,11 +399,7 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
         body: Container(
           decoration: const BoxDecoration(
             gradient: LinearGradient(
-              colors: [
-                Color(0xFF0F2027),
-                Color(0xFF203A43),
-                Color(0xFF2C5364)
-              ],
+              colors: [Color(0xFF0F2027), Color(0xFF203A43), Color(0xFF2C5364)],
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
             ),
@@ -527,9 +515,12 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
                           ),
                           child: Column(
                             children: [
-                              _infoTile(PhosphorIconsRegular.phone, widget.telefono),
-                              _infoTile(PhosphorIconsRegular.mapPin, widget.direccion),
-                              _infoTile(PhosphorIconsRegular.heart, widget.motivo),
+                              _infoTile(
+                                  PhosphorIconsRegular.phone, widget.telefono),
+                              _infoTile(PhosphorIconsRegular.mapPin,
+                                  widget.direccion),
+                              _infoTile(
+                                  PhosphorIconsRegular.heart, widget.motivo),
                             ],
                           ),
                         ),
@@ -542,7 +533,8 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
                               child: _gradientButton(
                                 text: "Google Maps",
                                 icon: PhosphorIconsRegular.navigationArrow,
-                                onTap: () => _abrirEnGoogleMaps(widget.direccion),
+                                onTap: () =>
+                                    _abrirEnGoogleMaps(widget.direccion),
                                 colors: const [
                                   Color(0xFF7DD3FC),
                                   Color(0xFF22D3EE),
@@ -556,7 +548,10 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
                                 icon: PhosphorIconsRegular.playCircle,
                                 onTap: _puedeIniciar ? iniciarConsulta : null,
                                 colors: _puedeIniciar
-                                    ? const [Color(0xFF14B8A6), Color(0xFF0F766E)]
+                                    ? const [
+                                        Color(0xFF14B8A6),
+                                        Color(0xFF0F766E)
+                                      ]
                                     : [
                                         Colors.white.withOpacity(0.18),
                                         Colors.white.withOpacity(0.08),
@@ -619,8 +614,6 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
                             children: _tabPages,
                           ),
                   ),
-
-
                 ],
               ),
             ),
@@ -683,7 +676,6 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
     );
   }
 
-
   Widget _pagoBadge({required String text, required Color color}) {
     return Container(
       width: double.infinity,
@@ -704,7 +696,8 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
       ),
     );
   }
-    // ===================================================
+
+  // ===================================================
   // 🧠 BADGE INTELIGENTE PARA MOSTRAR ESTADO DE PAGO
   // ===================================================
   Widget _pagarBadgeInteligente() {
@@ -730,7 +723,6 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
       color: Colors.yellowAccent,
     );
   }
-
 
   Widget _infoTile(IconData icon, String value) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
@@ -820,39 +812,39 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
         duration: const Duration(milliseconds: 180),
         opacity: enabled ? 1 : 0.72,
         child: Container(
-        height: 54,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(colors: colors),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white10),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.2),
-              blurRadius: 6,
-              offset: const Offset(0, 3),
-            )
-          ],
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              color: enabled ? Colors.black : Colors.white70,
-              size: 20,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              text,
-              style: GoogleFonts.manrope(
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
-                color: enabled ? Colors.black : Colors.white,
+          height: 54,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(colors: colors),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.white10),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.2),
+                blurRadius: 6,
+                offset: const Offset(0, 3),
+              )
+            ],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                color: enabled ? Colors.black : Colors.white70,
+                size: 20,
               ),
-            ),
-          ],
+              const SizedBox(width: 8),
+              Text(
+                text,
+                style: GoogleFonts.manrope(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                  color: enabled ? Colors.black : Colors.white,
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
       ),
     );
   } // ← cierre del método correctamente
@@ -867,5 +859,4 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
   }
 
   // ← ESTE ES EL ÚNICO cierre de la clase
-
 }

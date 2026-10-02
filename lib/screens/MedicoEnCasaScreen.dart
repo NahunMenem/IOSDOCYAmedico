@@ -95,6 +95,7 @@ class MedicoEnCasaScreen extends StatefulWidget {
   final String direccion;
   final String motivo;
   final String telefono;
+  final String? pacienteFotoPerfil;
   final String categoriaConsulta;
   final String pacienteMenorNombre;
   final String pacienteMenorDni;
@@ -118,6 +119,7 @@ class MedicoEnCasaScreen extends StatefulWidget {
     required this.direccion,
     required this.motivo,
     required this.telefono,
+    this.pacienteFotoPerfil,
     this.categoriaConsulta = '',
     this.pacienteMenorNombre = '',
     this.pacienteMenorDni = '',
@@ -145,6 +147,8 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
   bool _pagoConfirmado = false;
   String _metodoPago = "";
   int? _montoACobrar;
+  int? _honorarioProfesional;
+  int? _cargoGestion;
   int _mensajesNoLeidos = 0;
   late List<Tab> _tabs;
   late List<Widget> _tabPages;
@@ -353,7 +357,12 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final medicoActual = int.tryParse(data['medico_id']?.toString() ?? '');
       final estado = (data['estado'] ?? '').toString().toLowerCase();
-      const estadosActivos = {'aceptada', 'en_camino', 'en_domicilio', 'atendiendo'};
+      const estadosActivos = {
+        'aceptada',
+        'en_camino',
+        'en_domicilio',
+        'atendiendo'
+      };
       if (medicoActual == widget.medicoId && estadosActivos.contains(estado)) {
         return;
       }
@@ -388,6 +397,8 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
           _pagoConfirmado = data["pagado"] ?? false;
           _metodoPago = data["metodo"] ?? "";
           _montoACobrar = (data["monto_a_cobrar"] as num?)?.round();
+          _honorarioProfesional = (data["monto_profesional"] as num?)?.round();
+          _cargoGestion = (data["cargo_gestion"] as num?)?.round();
         });
       }
     } catch (e) {
@@ -600,6 +611,67 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
     );
   }
 
+  String? get _telefonoMarcable {
+    final digits = widget.telefono.replaceAll(RegExp(r'[^0-9+]'), '');
+    return digits.isEmpty || digits == 'Sinnumero' ? null : digits;
+  }
+
+  Future<void> _llamarPaciente() async {
+    final telefono = _telefonoMarcable;
+    if (telefono == null) return _mostrarContactoNoDisponible();
+    final uri = Uri(scheme: 'tel', path: telefono);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+      return;
+    }
+    if (mounted) _mostrarContactoNoDisponible();
+  }
+
+  Future<void> _hablarPorWhatsApp() async {
+    final telefono = _telefonoMarcable;
+    if (telefono == null) return _mostrarContactoNoDisponible();
+    final soloDigitos = telefono.replaceAll(RegExp(r'[^0-9]'), '');
+    final uri = Uri.parse('https://wa.me/$soloDigitos');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+      return;
+    }
+    if (mounted) _mostrarContactoNoDisponible();
+  }
+
+  void _mostrarContactoNoDisponible() {
+    DocYaSnackbar.show(
+      context,
+      title: 'Teléfono no disponible',
+      message: 'El paciente no tiene un número válido para contactar.',
+      type: SnackType.error,
+    );
+  }
+
+  Widget _avatarPaciente() {
+    final foto = widget.pacienteFotoPerfil?.trim();
+    return Container(
+      width: 56,
+      height: 56,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        color: primaryColor.withOpacity(0.15),
+      ),
+      child: foto == null || foto.isEmpty
+          ? Icon(PhosphorIconsRegular.user, color: primaryColor, size: 28)
+          : Image.network(
+              foto,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Icon(
+                PhosphorIconsRegular.user,
+                color: primaryColor,
+                size: 28,
+              ),
+            ),
+    );
+  }
+
   // ===================================================
   // 🎨 INTERFAZ - CLINICAL ETHEREALISM
   // ===================================================
@@ -620,7 +692,7 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
         backgroundColor: bgBase,
         appBar: AppBar(
           automaticallyImplyLeading: false,
-          title: Image.asset("assets/DOCYAPROBLANCO.png", height: 38),
+          title: Image.asset("assets/docyapro_definitivo.png", height: 38),
           centerTitle: true,
           backgroundColor: bgBase.withOpacity(0.85),
           flexibleSpace: ClipRRect(
@@ -743,19 +815,7 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   // Icono Medico
-                                  Container(
-                                    width: 56,
-                                    height: 56,
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(16),
-                                      color: primaryColor.withOpacity(0.15),
-                                    ),
-                                    child: Icon(
-                                      PhosphorIconsRegular.user,
-                                      color: primaryColor,
-                                      size: 28,
-                                    ),
-                                  ),
+                                  _avatarPaciente(),
                                   const SizedBox(width: 16),
                                   Expanded(
                                     child: Column(
@@ -856,6 +916,28 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
                                         widget.motivo),
                                   ],
                                 ),
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _gradientButton(
+                                      text: 'WhatsApp',
+                                      icon: PhosphorIconsRegular.whatsappLogo,
+                                      onTap: _hablarPorWhatsApp,
+                                      colors: const [Color(0xFF25D366), Color(0xFF128C7E)],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: _gradientButton(
+                                      text: 'Llamar',
+                                      icon: PhosphorIconsRegular.phone,
+                                      onTap: _llamarPaciente,
+                                      colors: [primaryColor, secondaryColor],
+                                    ),
+                                  ),
+                                ],
                               ),
                               const SizedBox(height: 16),
                               _pagarBadgeInteligente(),
@@ -1057,7 +1139,11 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
     );
   }
 
-  Widget _pagoBadge({required String text, required Color color}) {
+  Widget _pagoBadge({
+    required String text,
+    required Color color,
+    String? detail,
+  }) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
@@ -1066,14 +1152,31 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: color.withOpacity(0.3)),
       ),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: GoogleFonts.manrope(
-          color: color,
-          fontWeight: FontWeight.w700,
-          fontSize: 14,
-        ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: GoogleFonts.manrope(
+              color: color,
+              fontWeight: FontWeight.w700,
+              fontSize: 14,
+            ),
+          ),
+          if (detail != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              detail,
+              textAlign: TextAlign.center,
+              style: GoogleFonts.manrope(
+                color: textMain,
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -1107,6 +1210,13 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
             ? "💵 Cobro pendiente (efectivo)"
             : "💵 Cobrar al paciente: \$${_formatearMonto(monto)} en efectivo",
         color: const Color(0xFFFBBF24), // Ambar
+        detail: _honorarioProfesional == null
+            ? null
+            : [
+                if ((_cargoGestion ?? 0) > 0)
+                  "Incluye \$${_formatearMonto(_cargoGestion!)} de IVA y gestión DocYa",
+                "Tu honorario neto: \$${_formatearMonto(_honorarioProfesional!)}",
+              ].join('\n'),
       );
     }
 

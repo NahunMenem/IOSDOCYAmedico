@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
@@ -10,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../globals.dart';
 import '../widgets/docya_snackbar.dart';
+import '../widgets/patient_avatar.dart';
 import '../widgets/pro_ui.dart';
 import 'ConsultaDetalleScreen.dart';
 
@@ -33,6 +33,9 @@ class _HistorialScreenState extends State<HistorialScreen> {
   bool _loading = true;
   bool _loadingMore = false;
   bool _hasMore = true;
+  String _filtro = 'todas';
+  bool _mostrarBusqueda = false;
+  final TextEditingController _busquedaController = TextEditingController();
 
   @override
   void initState() {
@@ -46,6 +49,12 @@ class _HistorialScreenState extends State<HistorialScreen> {
     if (oldWidget.refreshRevision != widget.refreshRevision) {
       _cargarHistorial();
     }
+  }
+
+  @override
+  void dispose() {
+    _busquedaController.dispose();
+    super.dispose();
   }
 
   Future<void> _cargarHistorial({bool append = false}) async {
@@ -141,6 +150,35 @@ class _HistorialScreenState extends State<HistorialScreen> {
     return DateFormat('d MMM · HH:mm', 'es_AR').format(parsed.toLocal());
   }
 
+  List<Map<String, dynamic>> get _consultasVisibles {
+    final query = _busquedaController.text.trim().toLowerCase();
+    return _consultas.cast<Map<String, dynamic>>().where((consulta) {
+      final canal = (consulta['canal_atencion'] ?? '').toString();
+      final coincideFiltro = _filtro == 'todas' ||
+          (_filtro == 'teleconsulta' && canal == 'teleconsulta') ||
+          (_filtro == 'domicilio' && canal != 'teleconsulta');
+      if (!coincideFiltro) return false;
+      if (query.isEmpty) return true;
+      return [
+        consulta['paciente_nombre'],
+        consulta['motivo'],
+        consulta['id'],
+      ].any((value) => value.toString().toLowerCase().contains(query));
+    }).toList();
+  }
+
+  String _grupoFecha(Map<String, dynamic> consulta) {
+    final parsed = DateTime.tryParse((consulta['creado_en'] ?? '').toString());
+    if (parsed == null) return 'Consultas anteriores';
+    final date = parsed.toLocal();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final itemDay = DateTime(date.year, date.month, date.day);
+    if (itemDay == today) return 'Hoy';
+    if (itemDay == today.subtract(const Duration(days: 1))) return 'Ayer';
+    return DateFormat("d 'de' MMMM", 'es_AR').format(date);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -194,138 +232,223 @@ class _HistorialScreenState extends State<HistorialScreen> {
                         ],
                       ),
                     )
-                  : RefreshIndicator(
-                      color: ProPalette.primary,
-                      onRefresh: _cargarHistorial,
-                      child: ListView.builder(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
-                        itemCount: _consultas.length + 2 + (_hasMore ? 1 : 0),
-                        itemBuilder: (context, index) {
-                          if (index == 0) {
-                            return const Padding(
-                              padding: EdgeInsets.only(bottom: 18),
-                              child: ProHeroCard(
-                                icon:
-                                    PhosphorIconsRegular.clockCounterClockwise,
-                                eyebrow: 'Seguimiento',
-                                title: 'Tu trazabilidad clinica',
-                                subtitle:
-                                    'Revisa motivo, direccion, paciente y estado de cada consulta atendida.',
-                              ),
-                            )
-                                .animate()
-                                .fadeIn(duration: 350.ms)
-                                .slideY(begin: 0.08);
-                          }
-
-                          if (index == 1) {
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 18),
-                              child: _summaryStrip(),
-                            )
-                                .animate()
-                                .fadeIn(duration: 360.ms, delay: 30.ms)
-                                .slideY(begin: 0.08);
-                          }
-
-                          if (index == _consultas.length + 2) {
-                            return Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: OutlinedButton.icon(
-                                onPressed: _loadingMore
-                                    ? null
-                                    : () => _cargarHistorial(append: true),
-                                icon: _loadingMore
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: ProPalette.primary,
-                                        ),
-                                      )
-                                    : const Icon(
-                                        PhosphorIconsRegular.plusCircle,
-                                      ),
-                                label: Text(
-                                  _loadingMore
-                                      ? 'Cargando...'
-                                      : 'Cargar 10 consultas mas',
-                                ),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: ProPalette.primary,
-                                  minimumSize: const Size.fromHeight(50),
-                                  side: BorderSide(
-                                    color: ProPalette.primary.withValues(
-                                      alpha: 0.45,
-                                    ),
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                ),
-                              ),
-                            );
-                          }
-
-                          final c =
-                              _consultas[index - 2] as Map<String, dynamic>;
-                          final estado =
-                              (c['estado'] ?? 'desconocido').toString();
-                          final color = _estadoColor(estado);
-
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 14),
-                            child: _consultaCard(c, estado, color),
-                          )
-                              .animate()
-                              .fadeIn(duration: 380.ms, delay: (index * 35).ms)
-                              .slideY(begin: 0.08);
-                        },
-                      ),
-                    ),
+                  : _historialContenido(),
         ),
       ),
     );
   }
 
+  Widget _historialContenido() {
+    final consultas = _consultasVisibles;
+    final grupos = <String, List<Map<String, dynamic>>>{};
+    for (final consulta in consultas) {
+      grupos.putIfAbsent(_grupoFecha(consulta), () => []).add(consulta);
+    }
+
+    return RefreshIndicator(
+      color: ProPalette.primary,
+      onRefresh: _cargarHistorial,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
+        children: [
+          Text(
+            'Tu trazabilidad clínica, siempre disponible.',
+            style: GoogleFonts.manrope(
+              color: ProPalette.textMuted,
+              fontSize: 14,
+            ),
+          ),
+          const SizedBox(height: 18),
+          _summaryStrip(),
+          const SizedBox(height: 18),
+          _filtrosBar(),
+          if (_mostrarBusqueda) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _busquedaController,
+              autofocus: true,
+              onChanged: (_) => setState(() {}),
+              style: GoogleFonts.manrope(color: ProPalette.textMain),
+              decoration: InputDecoration(
+                hintText: 'Buscar paciente, motivo o consulta',
+                prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass),
+                filled: true,
+                fillColor: Colors.white.withValues(alpha: .05),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(
+                    color: Colors.white.withValues(alpha: .12),
+                  ),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 20),
+          if (consultas.isEmpty)
+            const ProEmptyState(
+              icon: PhosphorIconsRegular.magnifyingGlass,
+              title: 'No hay consultas para este filtro',
+              subtitle: 'Probá con otro tipo de atención o borrá la búsqueda.',
+            )
+          else
+            for (final entry in grupos.entries) ...[
+              _dateHeader(entry.key),
+              const SizedBox(height: 10),
+              for (final c in entry.value) ...[
+                _consultaCard(
+                  c,
+                  (c['estado'] ?? 'desconocido').toString(),
+                  _estadoColor((c['estado'] ?? 'desconocido').toString()),
+                ),
+                const SizedBox(height: 12),
+              ],
+            ],
+          if (_hasMore) _loadMoreButton(),
+        ],
+      ),
+    );
+  }
+
+  Widget _filtrosBar() => Row(
+        children: [
+          for (final item in const [
+            ('todas', 'Todas'),
+            ('teleconsulta', 'Teleconsulta'),
+            ('domicilio', 'Domicilio'),
+          ]) ...[
+            _filterChip(item.$1, item.$2),
+            const SizedBox(width: 8),
+          ],
+          IconButton(
+            tooltip: 'Buscar',
+            onPressed: () =>
+                setState(() => _mostrarBusqueda = !_mostrarBusqueda),
+            icon: Icon(
+              _mostrarBusqueda
+                  ? PhosphorIconsRegular.x
+                  : PhosphorIconsRegular.magnifyingGlass,
+            ),
+            color: ProPalette.textMain,
+          ),
+        ],
+      );
+
+  Widget _filterChip(String value, String label) {
+    final selected = _filtro == value;
+    return Expanded(
+      child: InkWell(
+        onTap: () => setState(() => _filtro = value),
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          decoration: BoxDecoration(
+            color: selected
+                ? ProPalette.primary.withValues(alpha: .18)
+                : Colors.white.withValues(alpha: .04),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected
+                  ? ProPalette.primary
+                  : Colors.white.withValues(alpha: .12),
+            ),
+          ),
+          child: Text(
+            label,
+            style: GoogleFonts.manrope(
+              color: selected ? ProPalette.primary : ProPalette.textMuted,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _dateHeader(String label) => Text(
+        label,
+        style: GoogleFonts.manrope(
+          color: ProPalette.textMain,
+          fontSize: 14,
+          fontWeight: FontWeight.w800,
+        ),
+      );
+
+  Widget _loadMoreButton() => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: OutlinedButton.icon(
+          onPressed: _loadingMore ? null : () => _cargarHistorial(append: true),
+          icon: _loadingMore
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(PhosphorIconsRegular.plusCircle),
+          label: Text(_loadingMore ? 'Cargando...' : 'Cargar 10 consultas más'),
+        ),
+      );
+
   Widget _summaryStrip() {
+    final total = _consultas.length;
     final finalizadas = _consultas
         .where((item) => (item['estado'] ?? '').toString() == 'finalizada')
         .length;
-    final tele = _consultas
-        .where((item) =>
-            (item['canal_atencion'] ?? '').toString() == 'teleconsulta')
+    final enCurso = _consultas
+        .where((item) => {
+              'aceptada',
+              'asignada',
+              'en_camino',
+              'en_domicilio',
+              'en_videollamada',
+            }.contains((item['estado'] ?? '').toString()))
         .length;
-    final domicilio = _consultas.length - tele;
+    final canceladas = _consultas
+        .where((item) => {
+              'rechazada',
+              'cancelada_paciente',
+              'cancelada_sin_medico',
+              'expirada',
+            }.contains((item['estado'] ?? '').toString()))
+        .length;
 
     return Row(
       children: [
         Expanded(
           child: _summaryCard(
-            label: 'Domicilio',
-            value: '$domicilio',
-            icon: PhosphorIconsRegular.house,
-            accent: const Color(0xFF22C55E),
+            label: 'Totales',
+            value: '$total',
+            icon: PhosphorIconsRegular.files,
+            accent: ProPalette.textMain,
           ),
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _summaryCard(
-            label: 'Teleconsultas',
-            value: '$tele',
-            icon: PhosphorIconsRegular.videoCamera,
-            accent: const Color(0xFF818CF8),
-          ),
-        ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 6),
         Expanded(
           child: _summaryCard(
             label: 'Finalizadas',
             value: '$finalizadas',
             icon: PhosphorIconsRegular.checkCircle,
-            accent: ProPalette.secondary,
+            accent: const Color(0xFF22C55E),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: _summaryCard(
+            label: 'En curso',
+            value: '$enCurso',
+            icon: PhosphorIconsRegular.heartbeat,
+            accent: const Color(0xFFFACC15),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: _summaryCard(
+            label: 'Canceladas',
+            value: '$canceladas',
+            icon: PhosphorIconsRegular.xCircle,
+            accent: const Color(0xFFFB7185),
           ),
         ),
       ],
@@ -339,7 +462,7 @@ class _HistorialScreenState extends State<HistorialScreen> {
     required Color accent,
   }) {
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
       decoration: BoxDecoration(
         color: Colors.white.withOpacity(0.05),
         borderRadius: BorderRadius.circular(18),
@@ -348,15 +471,15 @@ class _HistorialScreenState extends State<HistorialScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: accent, size: 16),
-          const SizedBox(height: 8),
+          Icon(icon, color: accent, size: 15),
+          const SizedBox(height: 7),
           Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: GoogleFonts.manrope(
               color: ProPalette.textMuted,
-              fontSize: 9,
+              fontSize: 8.2,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -365,7 +488,7 @@ class _HistorialScreenState extends State<HistorialScreen> {
             value,
             style: GoogleFonts.manrope(
               color: ProPalette.textMain,
-              fontSize: 14,
+              fontSize: 16,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -379,10 +502,12 @@ class _HistorialScreenState extends State<HistorialScreen> {
     final paciente = (c['paciente_nombre'] ?? 'Sin paciente').toString();
     final fecha = _fechaLegible(c['creado_en']);
     final esTele = _esTeleconsulta(c);
-    final direccion = esTele
-        ? 'Videollamada DocYa'
-        : (c['direccion'] ?? 'Sin dirección').toString();
-    final precio = c['precio_final'];
+    final esOtraPersona = c['family_member_id'] != null ||
+        (c['paciente_menor_nombre'] ?? '').toString().trim().isNotEmpty;
+    // La foto pertenece al usuario de la cuenta. No se debe usar para un
+    // familiar, porque podría ser la foto del solicitante y no del atendido.
+    final fotoPaciente =
+        esOtraPersona ? null : (c['paciente_foto_perfil'] ?? '').toString();
 
     return Material(
       color: Colors.transparent,
@@ -398,50 +523,47 @@ class _HistorialScreenState extends State<HistorialScreen> {
             ),
           );
         },
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(20),
         child: ProGlassCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ── Header ──────────────────────────────────────────────
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    height: 44,
-                    width: 44,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      color: color.withOpacity(0.14),
-                      border: Border.all(color: color.withOpacity(0.28)),
-                    ),
-                    child: Icon(
-                      esTele
-                          ? PhosphorIconsRegular.videoCamera
-                          : PhosphorIconsRegular.stethoscope,
-                      color: color,
-                      size: 20,
-                    ),
+                  PatientAvatar(
+                    imageUrl: fotoPaciente,
+                    name: paciente,
+                    size: 44,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        ProEyebrow(
-                          text: esTele
-                              ? 'Teleconsulta #${c['id']}'
-                              : 'Consulta #${c['id']}',
+                        Row(
+                          children: [
+                            _canalBadge(esTele),
+                            const SizedBox(width: 8),
+                            Text(
+                              '#${c['id']}',
+                              style: GoogleFonts.manrope(
+                                color: ProPalette.textMuted,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 5),
                         Text(
-                          motivo,
-                          maxLines: 2,
+                          paciente,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.manrope(
                             color: ProPalette.textMain,
                             fontWeight: FontWeight.w700,
-                            fontSize: 15,
+                            fontSize: 16,
                             height: 1.3,
                           ),
                         ),
@@ -452,33 +574,18 @@ class _HistorialScreenState extends State<HistorialScreen> {
                   _statusPill(estado, color),
                 ],
               ),
-
-              // ── Divider ─────────────────────────────────────────────
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                child:
-                    Divider(height: 1, color: Colors.white.withOpacity(0.07)),
-              ),
-
-              // ── Info rows ───────────────────────────────────────────
-              _detailRow(PhosphorIconsRegular.user, paciente),
               const SizedBox(height: 10),
-              _detailRow(
-                esTele
-                    ? PhosphorIconsRegular.videoCamera
-                    : PhosphorIconsRegular.mapPin,
-                direccion,
-              ),
-              if (precio != null) ...[
-                const SizedBox(height: 10),
-                _detailRow(
-                  PhosphorIconsRegular.currencyDollar,
-                  '\$${precio.toString()}',
+              Text(
+                motivo,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.manrope(
+                  color: ProPalette.textMuted,
+                  fontSize: 13.5,
+                  height: 1.35,
                 ),
-              ],
-
-              // ── Footer ──────────────────────────────────────────────
-              const SizedBox(height: 14),
+              ),
+              const SizedBox(height: 12),
               Row(
                 children: [
                   Icon(
@@ -488,38 +595,33 @@ class _HistorialScreenState extends State<HistorialScreen> {
                   ),
                   const SizedBox(width: 6),
                   Expanded(
-                    child: Text(
-                      fecha,
-                      style: GoogleFonts.manrope(
-                        color: ProPalette.textMuted.withOpacity(0.7),
-                        fontSize: 12.5,
-                      ),
-                    ),
-                  ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Ver detalle',
-                        style: GoogleFonts.manrope(
-                          color: ProPalette.primary.withOpacity(0.8),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        PhosphorIconsRegular.arrowRight,
-                        color: ProPalette.primary.withOpacity(0.8),
-                        size: 13,
-                      ),
-                    ],
-                  ),
+                      child: Text(fecha,
+                          style: GoogleFonts.manrope(
+                              color: ProPalette.textMuted.withOpacity(0.7),
+                              fontSize: 12.5))),
+                  Icon(PhosphorIconsRegular.caretRight,
+                      color: ProPalette.textMuted, size: 16),
                 ],
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _canalBadge(bool esTele) {
+    final color = esTele ? const Color(0xFF60A5FA) : const Color(0xFFA78BFA);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .14),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        esTele ? 'TELECONSULTA' : 'DOMICILIO',
+        style: GoogleFonts.manrope(
+            color: color, fontSize: 9, fontWeight: FontWeight.w800),
       ),
     );
   }
@@ -541,26 +643,6 @@ class _HistorialScreenState extends State<HistorialScreen> {
           letterSpacing: 0.6,
         ),
       ),
-    );
-  }
-
-  Widget _detailRow(IconData icon, String text) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, color: ProPalette.textMuted.withOpacity(0.78), size: 18),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            text,
-            style: GoogleFonts.manrope(
-              color: ProPalette.textMuted,
-              fontSize: 14.2,
-              height: 1.3,
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

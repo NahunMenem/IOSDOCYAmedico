@@ -21,6 +21,7 @@ import 'package:docya_pro/theme/docya_theme.dart';
 import 'screens/splash_pro.dart';
 import 'screens/chat_medico_screen.dart';
 import 'screens/teleconsultas_pendientes_screen.dart';
+import 'screens/livekit_poc_screen.dart';
 import 'widgets/active_consultation_bar.dart';
 import 'widgets/consulta_entrante_modal.dart';
 
@@ -77,6 +78,14 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 // ==========================================================
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  const liveKitPocUrl = String.fromEnvironment('LIVEKIT_POC_URL');
+  if (liveKitPocUrl.isNotEmpty) {
+    runApp(const MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: LiveKitPocScreen(url: liveKitPocUrl),
+    ));
+    return;
+  }
   if (Platform.isAndroid) {
     final mapsImplementation = GoogleMapsFlutterPlatform.instance;
     if (mapsImplementation is GoogleMapsFlutterAndroid) {
@@ -170,19 +179,14 @@ class _DocYaAppState extends State<DocYaApp> with WidgetsBindingObserver {
       darkTheme: DocYaTheme.dark,
       themeMode: ThemeMode.dark,
       home: const SplashPro(),
-      // Barra global "consulta activa": vive por encima de cualquier
-      // pantalla, alimentada por ActiveConsultationService. No depende de
-      // que ninguna pantalla en particular la monte.
+      // Barra global "consulta activa": reserva su propio espacio debajo de
+      // la pantalla actual. De esta forma nunca se superpone a botones,
+      // chats ni acciones de la consulta.
       builder: (context, child) {
-        return Stack(
+        return Column(
           children: [
-            if (child != null) child,
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: ActiveConsultationBar(onTap: reingresarConsultaActivaPro),
-            ),
+            if (child != null) Expanded(child: child),
+            const ActiveConsultationBar(onTap: reingresarConsultaActivaPro),
           ],
         );
       },
@@ -409,6 +413,15 @@ class NotificationService {
     bool openedFromNotification = false,
   }) async {
     debugPrint("🧭 _handlePush: $data");
+
+    if (data["tipo"] == "confirmar_llegada") {
+      if (openedFromNotification) {
+        await recuperarConsultaActivaGlobalPro();
+        final activa = ActiveConsultationService.instance.current;
+        if (activa != null) await reingresarConsultaActivaPro(activa);
+      }
+      return;
+    }
 
     // CONSULTA NUEVA
     if (data["tipo"] == "consulta_nueva") {

@@ -1,13 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:http/http.dart' as http;
 import 'package:google_fonts/google_fonts.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../widgets/docya_snackbar.dart';
 import '../globals.dart';
@@ -83,12 +81,16 @@ class _LoginScreenProState extends State<LoginScreenPro>
     required String medicoId,
     required String nombre,
     String tipo = "medico",
+    String? fotoPerfil,
   }) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString("auth_token_medico", token);
     await prefs.setString("medico_id", medicoId);
     await prefs.setString("medico_nombre", nombre);
     await prefs.setString("medico_tipo", tipo);
+    if (fotoPerfil != null && fotoPerfil.trim().isNotEmpty) {
+      await prefs.setString("medico_foto_perfil", fotoPerfil.trim());
+    }
   }
 
   Future<bool> _restaurarConsultaActiva(String medicoId) async {
@@ -152,6 +154,7 @@ class _LoginScreenProState extends State<LoginScreenPro>
       medicoId: medicoId,
       nombre: nombre,
       tipo: tipo,
+      fotoPerfil: loginData["foto_perfil"]?.toString(),
     );
 
     await _enviarFcmTokenAlBackend(medicoId);
@@ -423,144 +426,168 @@ class _LoginScreenProState extends State<LoginScreenPro>
   }
 
   // ==================================================
-  // UI (100% IGUAL A TU ORIGINAL)
+  // UI
   // ==================================================
 
   @override
   Widget build(BuildContext context) {
-    const kPrimary = Color(0xFF14B8A6);
+    const kPrimary = ProPalette.primary;
 
     return Scaffold(
-      extendBodyBehindAppBar: true,
+      resizeToAvoidBottomInset: true,
       body: Stack(
         children: [
           Container(
             decoration: const BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  Color(0xFF0F2027),
-                  Color(0xFF203A43),
-                  Color(0xFF2C5364),
+                  ProPalette.bgBase,
+                  ProPalette.bgSurface,
+                  ProPalette.bgDeep,
                 ],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
               ),
             ),
           ),
+          const _LoginBackgroundDecoration(),
           SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Column(
-                children: [
-                  const SizedBox(height: 60),
-                  FadeTransition(
-                    opacity: _fadeAnim,
-                    child: SlideTransition(
-                      position: _slideAnim,
-                      child: Image.asset(
-                        "assets/DOCYAPROBLANCO.png",
-                        height: 120,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 50),
-                  _glassContainer(
-                    child: Form(
-                      key: _formKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            "Iniciar sesión",
-                            style: GoogleFonts.manrope(
-                              color: ProPalette.textMain,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 24,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            "Accedé a tus consultas, pacientes y herramientas clínicas.",
-                            style: GoogleFonts.manrope(
-                              color: ProPalette.textMuted,
-                              fontSize: 13.5,
-                              height: 1.35,
-                            ),
-                          ),
-                          const SizedBox(height: 22),
-                          TextFormField(
-                            controller: _usuario,
-                            style: GoogleFonts.manrope(color: Colors.white),
-                            decoration: _inputDecoration(
-                              "Email o DNI / Pasaporte",
-                              PhosphorIconsRegular.identificationCard,
-                            ),
-                            validator: (v) => (v == null || v.isEmpty)
-                                ? 'Ingresá tu email o documento'
-                                : null,
-                          ),
-                          const SizedBox(height: 18),
-                          TextFormField(
-                            controller: _password,
-                            obscureText: !_showPassword,
-                            style: GoogleFonts.manrope(color: Colors.white),
-                            decoration: _inputDecoration(
-                              "Contraseña",
-                              PhosphorIconsRegular.lock,
-                              suffixIcon: IconButton(
-                                onPressed: () {
-                                  setState(() {
-                                    _showPassword = !_showPassword;
-                                  });
-                                },
-                                icon: Icon(
-                                  _showPassword
-                                      ? PhosphorIconsRegular.eyeSlash
-                                      : PhosphorIconsRegular.eye,
-                                  color: Colors.white70,
-                                ),
-                              ),
-                            ),
-                            validator: (v) => (v == null || v.length < 6)
-                                ? 'Mínimo 6 caracteres'
-                                : null,
-                          ),
-                          const SizedBox(height: 10),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton(
-                              onPressed: _recuperarContrasena,
-                              child: const Text(
-                                "¿Olvidaste tu contraseña?",
-                                style: TextStyle(
-                                  color: Colors.white70,
-                                  decoration: TextDecoration.underline,
-                                ),
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.fromLTRB(
+                  28,
+                  24,
+                  28,
+                  28 + MediaQuery.viewInsetsOf(context).bottom,
+                ),
+                child: ConstrainedBox(
+                  constraints:
+                      BoxConstraints(minHeight: constraints.maxHeight - 52),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        FadeTransition(
+                          opacity: _fadeAnim,
+                          child: SlideTransition(
+                            position: _slideAnim,
+                            child: Center(
+                              child: Image.asset(
+                                "assets/docyapro_definitivo.png",
+                                width: 280,
+                                fit: BoxFit.contain,
                               ),
                             ),
                           ),
-                          const SizedBox(height: 20),
-                          _buildLoginButton(kPrimary),
-                          const SizedBox(height: 14),
-                          _buildGoogleButton(),
-                          if (Platform.isIOS) ...[
-                            const SizedBox(height: 12),
-                            _buildAppleButton(),
-                          ],
-                          const SizedBox(height: 18),
-                          _registerLink(context),
+                        ),
+                        const SizedBox(height: 42),
+                        Text(
+                          "Iniciar sesión",
+                          style: GoogleFonts.manrope(
+                            color: ProPalette.textMain,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 31,
+                            letterSpacing: -0.8,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          "Accedé a tus consultas, pacientes y\nherramientas clínicas.",
+                          style: GoogleFonts.manrope(
+                            color: ProPalette.textMuted,
+                            fontSize: 17,
+                            height: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: 36),
+                        TextFormField(
+                          controller: _usuario,
+                          autocorrect: false,
+                          keyboardType: TextInputType.emailAddress,
+                          textInputAction: TextInputAction.next,
+                          style: GoogleFonts.manrope(color: Colors.white),
+                          decoration: _inputDecoration(
+                            "Email, DNI o pasaporte",
+                            PhosphorIconsRegular.envelopeSimple,
+                          ),
+                          validator: (v) => (v == null || v.isEmpty)
+                              ? 'Ingresá tu email o documento'
+                              : null,
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          controller: _password,
+                          obscureText: !_showPassword,
+                          textInputAction: TextInputAction.done,
+                          onFieldSubmitted: (_) => _loading ? null : _submit(),
+                          style: GoogleFonts.manrope(color: Colors.white),
+                          decoration: _inputDecoration(
+                            "Contraseña",
+                            PhosphorIconsRegular.lockKey,
+                            suffixIcon: IconButton(
+                              onPressed: () {
+                                setState(() {
+                                  _showPassword = !_showPassword;
+                                });
+                              },
+                              icon: Icon(
+                                _showPassword
+                                    ? PhosphorIconsRegular.eyeSlash
+                                    : PhosphorIconsRegular.eye,
+                                color: Colors.white70,
+                              ),
+                            ),
+                          ),
+                          validator: (v) => (v == null || v.length < 6)
+                              ? 'Mínimo 6 caracteres'
+                              : null,
+                        ),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: _recuperarContrasena,
+                            style: TextButton.styleFrom(
+                              foregroundColor: ProPalette.primary,
+                              padding:
+                                  const EdgeInsets.only(top: 10, bottom: 12),
+                            ),
+                            child: Text(
+                              "¿Olvidaste tu contraseña?",
+                              style: GoogleFonts.manrope(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                        _buildLoginButton(kPrimary),
+                        const SizedBox(height: 24),
+                        const _LoginDivider(),
+                        const SizedBox(height: 24),
+                        _buildGoogleButton(),
+                        if (Platform.isIOS) ...[
+                          const SizedBox(height: 12),
+                          _buildAppleButton(),
                         ],
-                      ),
+                        const SizedBox(height: 18),
+                        _registerLink(context),
+                        const SizedBox(height: 30),
+                        Center(
+                          child: Text(
+                            "DocYa Pro · Profesionales a domicilio",
+                            style: GoogleFonts.manrope(
+                              color: Colors.white38,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ).animate().fadeIn(duration: 500.ms).slideY(begin: 0.3),
-                  const SizedBox(height: 40),
-                  Text(
-                    "DocYa Pro © 2025 – Profesionales a domicilio",
-                    style: GoogleFonts.manrope(
-                        color: Colors.white54, fontSize: 12),
-                    textAlign: TextAlign.center,
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -575,38 +602,32 @@ class _LoginScreenProState extends State<LoginScreenPro>
     Widget? suffixIcon,
   }) =>
       InputDecoration(
-        labelText: label,
-        labelStyle: GoogleFonts.manrope(color: Colors.white70),
-        prefixIcon: Icon(icon, color: ProPalette.primary),
+        hintText: label,
+        hintStyle: GoogleFonts.manrope(
+          color: ProPalette.textMuted.withOpacity(0.72),
+          fontSize: 16,
+        ),
+        prefixIcon: Icon(icon, color: ProPalette.primary, size: 25),
         suffixIcon: suffixIcon,
         filled: true,
-        fillColor: Colors.white.withOpacity(0.05),
+        fillColor: ProPalette.bgSurface.withOpacity(0.84),
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            const EdgeInsets.symmetric(horizontal: 18, vertical: 19),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide(color: Colors.white.withOpacity(0.10)),
+          borderRadius: BorderRadius.circular(17),
+          borderSide: BorderSide(color: ProPalette.primary.withOpacity(0.24)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(17),
           borderSide: const BorderSide(color: ProPalette.primary, width: 1.8),
         ),
-      );
-
-  Widget _glassContainer({required Widget child}) => ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.08),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: Colors.white.withOpacity(0.10)),
-            ),
-            child: child,
-          ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(17),
+          borderSide: const BorderSide(color: Color(0xFFFF6B6B)),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(17),
+          borderSide: const BorderSide(color: Color(0xFFFF6B6B), width: 1.8),
         ),
       );
 
@@ -615,17 +636,17 @@ class _LoginScreenProState extends State<LoginScreenPro>
         onTap: _loading ? null : _submit,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 300),
-          height: 54,
+          height: 58,
           width: double.infinity,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             gradient: const LinearGradient(
-              colors: [Color(0xFF14B8A6), Color(0xFF08303B)],
+              colors: [ProPalette.accent, ProPalette.secondary],
             ),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF14B8A6).withOpacity(0.22),
-                blurRadius: 18,
+                color: ProPalette.primary.withOpacity(0.28),
+                blurRadius: 20,
                 offset: const Offset(0, 10),
               ),
             ],
@@ -634,13 +655,24 @@ class _LoginScreenProState extends State<LoginScreenPro>
             child: _loading
                 ? const CircularProgressIndicator(
                     color: Colors.white, strokeWidth: 2)
-                : Text(
-                    "Ingresar",
-                    style: GoogleFonts.manrope(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        "Ingresar",
+                        style: GoogleFonts.manrope(
+                          color: ProPalette.bgBase,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const Icon(
+                        Icons.arrow_forward_rounded,
+                        color: ProPalette.bgBase,
+                        size: 28,
+                      ),
+                    ],
                   ),
           ),
         ),
@@ -649,12 +681,12 @@ class _LoginScreenProState extends State<LoginScreenPro>
   Widget _buildGoogleButton() => OutlinedButton(
         onPressed: _loading ? null : _submitGoogle,
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size(double.infinity, 54),
-          side: BorderSide(color: Colors.white.withOpacity(0.16)),
+          minimumSize: const Size(double.infinity, 58),
+          side: BorderSide(color: ProPalette.primary.withOpacity(0.42)),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
-          backgroundColor: Colors.white.withOpacity(0.04),
+          backgroundColor: ProPalette.bgSurface.withOpacity(0.82),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -664,7 +696,7 @@ class _LoginScreenProState extends State<LoginScreenPro>
             Text(
               "Continuar con Google",
               style: GoogleFonts.manrope(
-                color: Colors.white,
+                color: ProPalette.textMain,
                 fontWeight: FontWeight.w700,
                 fontSize: 15,
               ),
@@ -676,12 +708,12 @@ class _LoginScreenProState extends State<LoginScreenPro>
   Widget _buildAppleButton() => OutlinedButton(
         onPressed: _loading ? null : _submitApple,
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size(double.infinity, 54),
-          side: BorderSide(color: Colors.white.withOpacity(0.16)),
+          minimumSize: const Size(double.infinity, 58),
+          side: BorderSide(color: ProPalette.primary.withOpacity(0.42)),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
-          backgroundColor: Colors.white.withOpacity(0.04),
+          backgroundColor: ProPalette.bgSurface.withOpacity(0.82),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -691,7 +723,7 @@ class _LoginScreenProState extends State<LoginScreenPro>
             Text(
               "Continuar con Apple",
               style: GoogleFonts.manrope(
-                color: Colors.white,
+                color: ProPalette.textMain,
                 fontWeight: FontWeight.w700,
                 fontSize: 15,
               ),
@@ -721,5 +753,63 @@ class _LoginScreenProState extends State<LoginScreenPro>
             ),
           ),
         ],
+      );
+}
+
+class _LoginDivider extends StatelessWidget {
+  const _LoginDivider();
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Expanded(child: Divider(color: ProPalette.primary.withOpacity(0.32))),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Text(
+              'o',
+              style: GoogleFonts.manrope(
+                color: ProPalette.textMuted,
+                fontSize: 18,
+              ),
+            ),
+          ),
+          Expanded(child: Divider(color: ProPalette.primary.withOpacity(0.32))),
+        ],
+      );
+}
+
+class _LoginBackgroundDecoration extends StatelessWidget {
+  const _LoginBackgroundDecoration();
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: Stack(
+          children: [
+            Positioned(
+              top: -180,
+              right: -210,
+              child: _orb(470, ProPalette.primary, 0.13),
+            ),
+            Positioned(
+              top: 180,
+              right: -265,
+              child: _orb(500, ProPalette.secondary, 0.10),
+            ),
+            Positioned(
+              bottom: -270,
+              left: -220,
+              child: _orb(520, ProPalette.accent, 0.08),
+            ),
+          ],
+        ),
+      );
+
+  Widget _orb(double size, Color color, double opacity) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: color.withOpacity(opacity),
+        ),
       );
 }

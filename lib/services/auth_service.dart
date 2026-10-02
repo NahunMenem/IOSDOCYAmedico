@@ -71,6 +71,7 @@ class AuthService {
             data['matricula_validada'] ?? medico['matricula_validada'] ?? false,
         'perfil_completo':
             data['perfil_completo'] ?? medico['perfil_completo'] ?? false,
+        'foto_perfil': medico['foto_perfil'] ?? data['foto_perfil'],
       };
     } on Exception {
       return null;

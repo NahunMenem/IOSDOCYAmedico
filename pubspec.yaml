@@ -2,7 +2,7 @@ name: docya_pro
 description: Aplicación para médicos de DocYa Pro
 publish_to: 'none'
 
-version: 1.2.11+21
+version: 1.2.16+26
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
@@ -54,6 +54,7 @@ dependencies:
   webview_flutter_android: ^4.10.0
   share_plus: ^12.0.2
   speech_to_text: ^7.4.0
+  livekit_client: ^2.11.0
 
   
 
@@ -75,6 +76,7 @@ flutter:
     - assets/logoblanco.png
     - assets/docyapro.png
     - assets/DOCYAPROBLANCO.png
+    - assets/docyapro_definitivo.png
     - assets/google_logo.png
     - assets/sounds/alert.mp3
     - assets/icons/icon.png
@@ -87,6 +89,7 @@ flutter_launcher_icons:
   ios: true
   min_sdk_android: 21
   image_path: "assets/icons/icon.png"
+  remove_alpha_ios: true
   adaptive_icon_background: "#14B8A6"
   adaptive_icon_foreground: "assets/icons/icon.png"
 

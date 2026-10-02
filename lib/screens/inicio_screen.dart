@@ -6,7 +6,7 @@
 import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -22,6 +22,7 @@ import '../globals.dart';
 import '../widgets/active_consultation_home_card.dart';
 import '../widgets/docya_snackbar.dart';
 import '../widgets/recordatorio_elementos_medico.dart';
+import 'teleconsulta_detalle_screen.dart';
 
 class InicioScreen extends StatefulWidget {
   final String userId;
@@ -49,6 +50,12 @@ class _InicioScreenState extends State<InicioScreen>
   int totalConsultas = 0;
   int totalGanancias = 0;
   Timer? _timerUbicacion;
+  Map<String, dynamic>? _consultaDomicilioMapa;
+  bool _mostrandoConsultaMapa = false;
+  bool _mapReady = false;
+  LatLng? _ubicacionActualMapa;
+  BitmapDescriptor? _consultaMarkerDocya;
+  BitmapDescriptor? _medicoMarkerDocya;
 
   late AnimationController _pulseController;
 
@@ -75,6 +82,8 @@ class _InicioScreenState extends State<InicioScreen>
 
     _cargarDisponibilidad();
     _cargarStats();
+    _prepararMarcadorConsulta();
+    _cargarFotoPerfilMapa();
     _escucharEventosBackground();
     _mostrarRecordatorioSiCorresponde();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -91,6 +100,9 @@ class _InicioScreenState extends State<InicioScreen>
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _actualizarUbicacionSilenciosa();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _cargarConsultaDomicilioMapa();
     });
   }
 
@@ -109,6 +121,7 @@ class _InicioScreenState extends State<InicioScreen>
       _restaurarConsultaActivaSiExiste();
       _checkLocationPermission();
       _actualizarUbicacionSilenciosa();
+      _cargarConsultaDomicilioMapa();
     }
   }
 
@@ -136,7 +149,221 @@ class _InicioScreenState extends State<InicioScreen>
       // queda vetada sin posibilidad de reintento.
       _cargarStats();
       _restaurarConsultaActivaSiExiste();
+      _cargarConsultaDomicilioMapa();
     });
+  }
+
+  Future<void> _cargarConsultaDomicilioMapa() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('auth_token_medico') ?? '';
+      final res = await http.get(
+        Uri.parse('$API_URL/consultas/disponibles/${widget.userId}'),
+        headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200 || !mounted) return;
+
+      final items = (jsonDecode(res.body) as List<dynamic>)
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .where((item) {
+        final lat = double.tryParse((item['lat'] ?? '').toString());
+        final lng = double.tryParse((item['lng'] ?? '').toString());
+        return lat != null && lng != null && lat != 0 && lng != 0;
+      }).toList();
+      final siguiente = items.isEmpty ? null : items.first;
+      final idAnterior = _consultaDomicilioMapa?['id']?.toString();
+      final idNuevo = siguiente?['id']?.toString();
+      if (!mounted) return;
+      setState(() {
+        _consultaDomicilioMapa = siguiente;
+        if (idNuevo != null && idNuevo != idAnterior) {
+          _mostrandoConsultaMapa = true;
+        }
+        if (idNuevo == null) _mostrandoConsultaMapa = false;
+      });
+      if (siguiente != null) _enfocarConsultaEnMapa(siguiente);
+    } catch (_) {
+      // El mapa sigue funcionando aunque el listado momentáneamente no cargue.
+    }
+  }
+
+  Future<void> _enfocarConsultaEnMapa(Map<String, dynamic> consulta) async {
+    if (!_mapReady) return;
+    final lat = double.tryParse((consulta['lat'] ?? '').toString());
+    final lng = double.tryParse((consulta['lng'] ?? '').toString());
+    if (lat == null || lng == null) return;
+    final destino =
+        LatLng(_coordenadaAproximada(lat), _coordenadaAproximada(lng));
+    final ubicacionMedico = _ubicacionActualMapa;
+    if (ubicacionMedico == null) {
+      await _mapController.animateCamera(
+        CameraUpdate.newLatLngZoom(destino, 12.5),
+      );
+      return;
+    }
+
+    final delta = (ubicacionMedico.latitude - destino.latitude).abs() +
+        (ubicacionMedico.longitude - destino.longitude).abs();
+    if (delta < 0.0002) {
+      await _mapController.animateCamera(
+        CameraUpdate.newLatLngZoom(destino, 14.5),
+      );
+      return;
+    }
+    await _mapController.animateCamera(
+      CameraUpdate.newLatLngBounds(
+        LatLngBounds(
+          southwest: LatLng(
+            ubicacionMedico.latitude < destino.latitude
+                ? ubicacionMedico.latitude
+                : destino.latitude,
+            ubicacionMedico.longitude < destino.longitude
+                ? ubicacionMedico.longitude
+                : destino.longitude,
+          ),
+          northeast: LatLng(
+            ubicacionMedico.latitude > destino.latitude
+                ? ubicacionMedico.latitude
+                : destino.latitude,
+            ubicacionMedico.longitude > destino.longitude
+                ? ubicacionMedico.longitude
+                : destino.longitude,
+          ),
+        ),
+        80,
+      ),
+    );
+  }
+
+  // En Inicio se muestra una zona, no la puerta del paciente. La dirección
+  // exacta permanece dentro del detalle de la consulta para el profesional.
+  double _coordenadaAproximada(double valor) => (valor * 1000).round() / 1000;
+
+  Future<void> _prepararMarcadorConsulta() async {
+    const size = 160.0;
+    const center = Offset(size / 2, size / 2);
+    const teal = Color(0xFF25D7C8);
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+
+    canvas.drawCircle(center, 65, Paint()..color = teal.withOpacity(0.08));
+    canvas.drawCircle(center, 49, Paint()..color = teal.withOpacity(0.15));
+    canvas.drawCircle(center, 35, Paint()..color = teal.withOpacity(0.26));
+    canvas.drawCircle(center, 22, Paint()..color = teal);
+    canvas.drawCircle(
+      center,
+      22,
+      Paint()
+        ..color = Colors.white.withOpacity(0.92)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4,
+    );
+    canvas.drawCircle(center, 7, Paint()..color = const Color(0xFF063039));
+
+    final image =
+        await recorder.endRecording().toImage(size.toInt(), size.toInt());
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    if (!mounted || data == null) return;
+    setState(() {
+      _consultaMarkerDocya = BitmapDescriptor.bytes(
+        data.buffer.asUint8List(),
+        imagePixelRatio: 3,
+      );
+    });
+  }
+
+  Future<void> _cargarFotoPerfilMapa() async {
+    final prefs = await SharedPreferences.getInstance();
+    var foto = prefs.getString('medico_foto_perfil')?.trim() ?? '';
+    // Las sesiones iniciadas antes de este cambio no tenían la foto guardada.
+    // La recuperamos una única vez y la dejamos en caché para las siguientes
+    // aperturas; no se agrega polling ni consultas repetidas.
+    if (foto.isEmpty) {
+      try {
+        final token = prefs.getString('auth_token_medico') ?? '';
+        final response = await http.get(
+          Uri.parse('$API_URL/medicos/${widget.userId}'),
+          headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
+        ).timeout(const Duration(seconds: 8));
+        if (response.statusCode == 200) {
+          final profile = jsonDecode(response.body) as Map<String, dynamic>;
+          foto = (profile['foto_perfil'] ?? '').toString().trim();
+          if (foto.isNotEmpty) {
+            await prefs.setString('medico_foto_perfil', foto);
+          }
+        }
+      } catch (_) {
+        // Si no hay red, se conserva el pin azul de respaldo.
+      }
+    }
+    if (foto.isEmpty || !mounted) return;
+    await _prepararMarcadorMedico(foto);
+  }
+
+  Future<void> _prepararMarcadorMedico(String fotoUrl) async {
+    try {
+      final response = await http
+          .get(Uri.parse(fotoUrl))
+          .timeout(const Duration(seconds: 8));
+      if (response.statusCode != 200) return;
+      final codec = await ui.instantiateImageCodec(
+        response.bodyBytes,
+        targetWidth: 120,
+        targetHeight: 120,
+      );
+      final avatar = (await codec.getNextFrame()).image;
+      const size = 160.0;
+      const center = Offset(size / 2, size / 2);
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      const blue = Color(0xFF339CFF);
+
+      canvas.drawCircle(center, 56, Paint()..color = blue.withOpacity(0.16));
+      canvas.drawCircle(center, 42, Paint()..color = blue.withOpacity(0.25));
+      canvas.save();
+      canvas.clipPath(Path()..addOval(const Rect.fromLTWH(30, 30, 100, 100)));
+      canvas.drawImageRect(
+        avatar,
+        Rect.fromLTWH(0, 0, avatar.width.toDouble(), avatar.height.toDouble()),
+        const Rect.fromLTWH(30, 30, 100, 100),
+        Paint(),
+      );
+      canvas.restore();
+      canvas.drawCircle(
+        center,
+        50,
+        Paint()
+          ..color = Colors.white.withOpacity(0.94)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 5,
+      );
+
+      final image =
+          await recorder.endRecording().toImage(size.toInt(), size.toInt());
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (!mounted || data == null) return;
+      setState(() {
+        _medicoMarkerDocya = BitmapDescriptor.bytes(
+          data.buffer.asUint8List(),
+          imagePixelRatio: 3,
+        );
+      });
+    } catch (_) {
+      // El pin azul normal sigue disponible ante una foto inválida o sin red.
+    }
+  }
+
+  void _abrirConsultaMapa() {
+    final consulta = _consultaDomicilioMapa;
+    if (consulta == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => TeleconsultaDetalleScreen(
+          consulta: consulta,
+          medicoId: int.tryParse(widget.userId) ?? 0,
+        ),
+      ),
+    );
   }
 
   /// Detecta sola una consulta ya asignada/en curso (domicilio O
@@ -157,7 +384,8 @@ class _InicioScreenState extends State<InicioScreen>
       await ActiveConsultationService.instance.refrescar(medicoId);
       final info = ActiveConsultationService.instance.current;
       if (info == null) {
-        debugPrint("🔎 InicioScreen: sin consulta activa para medico=$medicoId");
+        debugPrint(
+            "🔎 InicioScreen: sin consulta activa para medico=$medicoId");
         return;
       }
 
@@ -192,11 +420,21 @@ class _InicioScreenState extends State<InicioScreen>
 
       if (pos.latitude == 0 || pos.longitude == 0) return;
 
-      await http.post(
-        Uri.parse("$API_URL/medico/${widget.userId}/ubicacion"),
-        headers: {"Content-Type": "application/json"},
-        body: jsonEncode({"lat": pos.latitude, "lng": pos.longitude}),
-      ).timeout(const Duration(seconds: 6));
+      if (mounted) {
+        setState(() {
+          _ubicacionActualMapa = LatLng(pos.latitude, pos.longitude);
+        });
+        final consulta = _consultaDomicilioMapa;
+        if (consulta != null) _enfocarConsultaEnMapa(consulta);
+      }
+
+      await http
+          .post(
+            Uri.parse("$API_URL/medico/${widget.userId}/ubicacion"),
+            headers: {"Content-Type": "application/json"},
+            body: jsonEncode({"lat": pos.latitude, "lng": pos.longitude}),
+          )
+          .timeout(const Duration(seconds: 6));
 
       debugPrint("📍 Ubicación silenciosa actualizada al abrir app");
     } catch (_) {
@@ -241,7 +479,8 @@ class _InicioScreenState extends State<InicioScreen>
         DocYaSnackbar.show(
           context,
           title: "Permiso en segundo plano",
-          message: "En iPhone seleccioná 'Siempre' para recibir consultas con la app bloqueada.",
+          message:
+              "En iPhone seleccioná 'Siempre' para recibir consultas con la app bloqueada.",
           type: SnackType.warning,
         );
       }
@@ -368,7 +607,8 @@ class _InicioScreenState extends State<InicioScreen>
               final gananciasBrutas = (data["ganancias"] ?? 0) as num;
               final profesionalPorcentaje =
                   ((data["profesional_porcentaje"] ?? 80) as num) / 100;
-              totalGanancias = (gananciasBrutas * profesionalPorcentaje).round();
+              totalGanancias =
+                  (gananciasBrutas * profesionalPorcentaje).round();
             }
           });
         }
@@ -602,7 +842,63 @@ class _InicioScreenState extends State<InicioScreen>
   // --------------------------------------------------------
   void _onMapCreated(GoogleMapController controller) {
     _mapController = controller;
+    _mapReady = true;
     _mapController.setMapStyle(_mapStyle);
+    final consulta = _consultaDomicilioMapa;
+    if (consulta != null) _enfocarConsultaEnMapa(consulta);
+  }
+
+  Widget _buildConsultaMapaCard(Map<String, dynamic> consulta) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF102730).withOpacity(0.96),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFF25D7C8).withOpacity(0.58)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x66000000),
+            blurRadius: 20,
+            offset: Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.bolt_rounded, color: Color(0xFF25D7C8), size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'NUEVA CONSULTA CERCA',
+                  style: GoogleFonts.manrope(
+                    color: const Color(0xFF25D7C8),
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.7,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 5),
+          TextButton(
+            onPressed: _abrirConsultaMapa,
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xFF25D7C8),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            ),
+            child: Text(
+              'Ver',
+              style: GoogleFonts.manrope(fontWeight: FontWeight.w900),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   // --------------------------------------------------------
@@ -620,18 +916,54 @@ class _InicioScreenState extends State<InicioScreen>
             onMapCreated: _onMapCreated,
             initialCameraPosition: const CameraPosition(
                 target: LatLng(-34.6037, -58.3816), zoom: 12),
-            myLocationEnabled: true,
+            myLocationEnabled: false,
             myLocationButtonEnabled: false,
             zoomControlsEnabled: false,
+            markers: {
+              if (_ubicacionActualMapa != null)
+                Marker(
+                  markerId: const MarkerId('medico_actual'),
+                  position: _ubicacionActualMapa!,
+                  icon: _medicoMarkerDocya ??
+                      BitmapDescriptor.defaultMarkerWithHue(
+                        BitmapDescriptor.hueAzure,
+                      ),
+                  infoWindow: const InfoWindow(title: 'Tu ubicación'),
+                ),
+              if (_consultaDomicilioMapa != null)
+                Marker(
+                  markerId: MarkerId(
+                    'consulta_${_consultaDomicilioMapa!['id']}',
+                  ),
+                  position: LatLng(
+                    _coordenadaAproximada(
+                      double.parse(_consultaDomicilioMapa!['lat'].toString()),
+                    ),
+                    _coordenadaAproximada(
+                      double.parse(_consultaDomicilioMapa!['lng'].toString()),
+                    ),
+                  ),
+                  icon: _consultaMarkerDocya ??
+                      BitmapDescriptor.defaultMarkerWithHue(
+                        BitmapDescriptor.hueCyan,
+                      ),
+                  anchor: const Offset(0.5, 0.5),
+                  infoWindow: const InfoWindow(
+                    title: 'Consulta a domicilio',
+                    snippet: 'Tocá para ver los detalles',
+                  ),
+                  onTap: () => setState(() => _mostrandoConsultaMapa = true),
+                ),
+            },
           ),
 
           // Logo
           Positioned(
-            top: 55,
+            top: 50,
             left: 0,
             right: 0,
             child: Center(
-              child: Image.asset("assets/DOCYAPROBLANCO.png", height: 40)
+              child: Image.asset("assets/docyapro_definitivo.png", height: 58)
                   .animate()
                   .fadeIn(duration: 600.ms)
                   .slideY(begin: -0.3),
@@ -665,7 +997,7 @@ class _InicioScreenState extends State<InicioScreen>
                 ),
               ),
             ),
-          if (disponible)
+          if (disponible && _consultaDomicilioMapa == null)
             Positioned.fill(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -681,7 +1013,7 @@ class _InicioScreenState extends State<InicioScreen>
               ),
             ),
           Positioned(
-            top: 100,
+            top: 124,
             left: 20,
             right: 20,
             child: Column(
@@ -689,7 +1021,8 @@ class _InicioScreenState extends State<InicioScreen>
                 ActiveConsultationHomeCard(
                   onReingresar: (info) async {
                     final prefs = await SharedPreferences.getInstance();
-                    final medicoId = prefs.getString("medico_id") ?? widget.userId;
+                    final medicoId =
+                        prefs.getString("medico_id") ?? widget.userId;
                     if (!mounted) return;
                     Navigator.of(context).push(
                       buildActiveConsultationRoute(info, medicoId: medicoId),
@@ -708,6 +1041,13 @@ class _InicioScreenState extends State<InicioScreen>
               ],
             ),
           ),
+          if (_mostrandoConsultaMapa && _consultaDomicilioMapa != null)
+            Positioned(
+              top: 252,
+              left: 20,
+              right: 20,
+              child: _buildConsultaMapaCard(_consultaDomicilioMapa!),
+            ),
           Positioned(
             bottom: statsBottomSpacing,
             left: 20,

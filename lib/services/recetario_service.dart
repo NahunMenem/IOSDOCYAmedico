@@ -327,6 +327,9 @@ class RecetarioMedicamento {
   final bool psicofarmaco;
   final bool estupefaciente;
   final bool ventaControlada;
+  final bool tieneCobertura;
+  final bool requiereAprobacion;
+  final double? descuento;
   final double? pvpPami;
   final double? coberturaPct;
   final double? importeAfiliado;
@@ -351,6 +354,9 @@ class RecetarioMedicamento {
     this.psicofarmaco = false,
     this.estupefaciente = false,
     this.ventaControlada = false,
+    this.tieneCobertura = false,
+    this.requiereAprobacion = false,
+    this.descuento,
     this.pvpPami,
     this.coberturaPct,
     this.importeAfiliado,
@@ -415,6 +421,9 @@ class RecetarioMedicamento {
       psicofarmaco: json['psicofarmaco'] == true,
       estupefaciente: json['estupefaciente'] == true,
       ventaControlada: json['ventaControlada'] == true,
+      tieneCobertura: json['tieneCobertura'] == true,
+      requiereAprobacion: json['requiereAprobacion'] == true,
+      descuento: parseNumber(json['descuento']),
       pvpPami: parseNumber(json['pvp_pami']),
       coberturaPct: parseNumber(json['cobertura_pct']),
       importeAfiliado: parseNumber(json['importe_afiliado']),
@@ -738,6 +747,22 @@ class RecetarioService {
             (item) => item.map((key, value) => MapEntry(key.toString(), value)))
         .map(RecetarioRecetaResumen.fromJson)
         .toList();
+  }
+
+  Future<void> anularReceta({
+    required int recetaId,
+    required String motivo,
+  }) async {
+    final token = await _getMedicoToken();
+    final response = await http.patch(
+      Uri.parse('$API_URL/recetario/recetas/$recetaId/anular'),
+      headers: _headers(token),
+      body: jsonEncode({'motivo': motivo.trim()}),
+    );
+    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode != 200) {
+      throw Exception(body['detail'] ?? 'No se pudo anular la receta.');
+    }
   }
 
   Future<List<RecetarioCertificadoResumen>> listarCertificados() async {

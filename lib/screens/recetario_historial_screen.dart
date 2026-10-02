@@ -61,21 +61,90 @@ class _RecetarioHistorialScreenState extends State<RecetarioHistorialScreen> {
   }
 
   Future<void> _openRecipe(RecetarioRecetaResumen receta) async {
-    final target = await _recipeUrl(receta);
-    final ok = await launchUrl(Uri.parse(target),
-        mode: LaunchMode.externalApplication);
-    if (!ok && mounted) {
+    try {
+      // Las URLs del listado pueden ser relativas o pertenecer a un proveedor
+      // externo. El HTML propio siempre se abre con el token del médico.
+      final target = await RecetarioService.instance.recetaHtmlUrl(receta.id);
+      final ok = await launchUrl(Uri.parse(target),
+          mode: LaunchMode.externalApplication);
+      if (ok || !mounted) return;
       DocYaSnackbar.show(context,
           title: 'Historial',
           message: 'No se pudo abrir la receta.',
+          type: SnackType.error);
+    } catch (_) {
+      if (!mounted) return;
+      DocYaSnackbar.show(context,
+          title: 'Historial',
+          message: 'No se pudo preparar la receta para abrirla.',
           type: SnackType.error);
     }
   }
 
   Future<String> _recipeUrl(RecetarioRecetaResumen receta) async {
-    final direct = (receta.htmlUrl ?? receta.pdfUrl)?.trim();
-    if ((direct ?? '').isNotEmpty) return direct!;
     return await RecetarioService.instance.recetaHtmlUrl(receta.id);
+  }
+
+  Future<void> _anularReceta(RecetarioRecetaResumen receta) async {
+    final motivoController = TextEditingController();
+    final motivo = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Anular receta'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text(
+              'La receta quedará anulada y no podrá utilizarse. Indicá el motivo para dejar constancia.',
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: motivoController,
+              autofocus: false,
+              maxLines: 2,
+              textCapitalization: TextCapitalization.sentences,
+              onChanged: (_) => setDialogState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'Motivo de anulación',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ]),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Volver'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+              onPressed: motivoController.text.trim().isEmpty
+                  ? null
+                  : () => Navigator.pop(dialogContext, motivoController.text),
+              child: const Text('Anular receta'),
+            ),
+          ],
+        ),
+      ),
+    );
+    motivoController.dispose();
+    if (motivo == null || motivo.trim().isEmpty || !mounted) return;
+
+    try {
+      await RecetarioService.instance
+          .anularReceta(recetaId: receta.id, motivo: motivo);
+      if (!mounted) return;
+      await _load();
+      if (!mounted) return;
+      DocYaSnackbar.show(context,
+          title: 'Receta anulada',
+          message: 'La receta quedó anulada correctamente.',
+          type: SnackType.success);
+    } catch (error) {
+      if (!mounted) return;
+      DocYaSnackbar.show(context,
+          title: 'No se pudo anular',
+          message: error.toString().replaceFirst('Exception: ', ''),
+          type: SnackType.error);
+    }
   }
 
   String _shareText(RecetarioRecetaResumen receta, String url) {
@@ -149,7 +218,6 @@ class _RecetarioHistorialScreenState extends State<RecetarioHistorialScreen> {
     final _kGreen = DocYaColors(isDark).green;
     final _kRed = DocYaColors(isDark).red;
     final _kText = DocYaColors(isDark).textMain;
-    final _kMuted = DocYaColors(isDark).textMuted;
     final visibleRecetas = _visibleRecetas;
     final validas = _recetas.where((r) => r.estado == 'valida').length;
     final anuladas = _recetas.length - validas;
@@ -227,6 +295,9 @@ class _RecetarioHistorialScreenState extends State<RecetarioHistorialScreen> {
                         onWhatsApp: () => _shareByWhatsApp(r),
                         onEmail: () => _shareByEmail(r),
                         onShare: (ctx) => _shareRecipe(ctx, r),
+                        onCancel: r.estado == 'valida'
+                            ? () => _anularReceta(r)
+                            : null,
                       ),
                     )),
               if (!_loading && _recetas.length > _pageSize)
@@ -356,6 +427,7 @@ class _RecetaCard extends StatelessWidget {
   final VoidCallback onWhatsApp;
   final VoidCallback onEmail;
   final void Function(BuildContext) onShare;
+  final VoidCallback? onCancel;
 
   const _RecetaCard({
     required this.receta,
@@ -363,6 +435,7 @@ class _RecetaCard extends StatelessWidget {
     required this.onWhatsApp,
     required this.onEmail,
     required this.onShare,
+    this.onCancel,
   });
 
   @override
@@ -492,52 +565,66 @@ class _RecetaCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
 
-          // ── WhatsApp + Correo ────────────────────────────────────────
-          Row(children: [
-            Expanded(
-                child: _OutlineBtn(
-                    icon: PhosphorIconsRegular.whatsappLogo,
-                    label: 'WhatsApp',
-                    color: const Color(0xFF25D366),
-                    onTap: onWhatsApp)),
-            const SizedBox(width: 8),
-            Expanded(
-                child: _OutlineBtn(
-                    icon: PhosphorIconsRegular.envelopeSimple,
-                    label: 'Correo',
-                    color: _kMuted,
-                    onTap: onEmail)),
-          ]),
-          const SizedBox(height: 8),
+          if (onCancel != null) ...[
+            _OutlineBtn(
+              icon: PhosphorIconsRegular.xCircle,
+              label: 'Anular receta',
+              color: _kRed,
+              onTap: onCancel!,
+            ),
+            const SizedBox(height: 8),
+          ],
 
-          // ── Compartir ────────────────────────────────────────────────
-          Builder(
-            builder: (ctx) => GestureDetector(
-              onTap: () => onShare(ctx),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                      colors: [Color(0xFF00D4A8), Color(0xFF0091FF)]),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(PhosphorIconsRegular.shareNetwork,
-                        color: Color(0xFF032229), size: 16),
-                    const SizedBox(width: 8),
-                    Text('Compartir',
-                        style: GoogleFonts.manrope(
-                            color: const Color(0xFF032229),
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800)),
-                  ],
+          if (isValida) ...[
+            // ── WhatsApp + Correo ──────────────────────────────────────
+            Row(children: [
+              Expanded(
+                  child: _OutlineBtn(
+                      icon: PhosphorIconsRegular.whatsappLogo,
+                      label: 'WhatsApp',
+                      color: const Color(0xFF25D366),
+                      onTap: onWhatsApp)),
+              const SizedBox(width: 8),
+              Expanded(
+                  child: _OutlineBtn(
+                      icon: PhosphorIconsRegular.envelopeSimple,
+                      label: 'Correo',
+                      color: _kMuted,
+                      onTap: onEmail)),
+            ]),
+            const SizedBox(height: 8),
+
+            Builder(
+              builder: (ctx) => GestureDetector(
+                onTap: () => onShare(ctx),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                        colors: [Color(0xFF00D4A8), Color(0xFF0091FF)]),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(PhosphorIconsRegular.shareNetwork,
+                          color: Color(0xFF032229), size: 16),
+                      const SizedBox(width: 8),
+                      Text('Compartir',
+                          style: GoogleFonts.manrope(
+                              color: const Color(0xFF032229),
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800)),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
+          ] else
+            Text('Esta receta está anulada y no se puede compartir.',
+                style: GoogleFonts.manrope(
+                    color: _kRed, fontSize: 12.5, fontWeight: FontWeight.w700)),
         ],
       ),
     );

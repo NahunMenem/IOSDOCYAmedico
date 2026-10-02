@@ -450,6 +450,8 @@ class _PacienteFormSheetState extends State<_PacienteFormSheet> {
 
   String _tipoDocumento = 'DNI';
   String _sexo = 'X';
+  DateTime? _fechaNacimiento;
+  String _fechaNacimientoSinParsear = '';
   bool _saving = false;
 
   @override
@@ -465,8 +467,14 @@ class _PacienteFormSheetState extends State<_PacienteFormSheet> {
     _planCtrl = TextEditingController(text: p?.plan ?? '');
     _credencialCtrl = TextEditingController(text: p?.nroCredencial ?? '');
     _cuilCtrl = TextEditingController(text: p?.cuil ?? '');
-    _fechaNacimientoCtrl =
-        TextEditingController(text: p?.fechaNacimiento ?? '');
+    _fechaNacimiento = _parseFechaNacimiento(p?.fechaNacimiento);
+    _fechaNacimientoSinParsear =
+        _fechaNacimiento == null ? (p?.fechaNacimiento ?? '') : '';
+    _fechaNacimientoCtrl = TextEditingController(
+      text: _fechaNacimiento == null
+          ? _fechaNacimientoSinParsear
+          : _fechaVisible(_fechaNacimiento!),
+    );
     _observacionesCtrl = TextEditingController(text: p?.observaciones ?? '');
     _tipoDocumento = p?.tipoDocumento ?? 'DNI';
     _sexo = p?.sexo ?? 'X';
@@ -506,7 +514,7 @@ class _PacienteFormSheetState extends State<_PacienteFormSheet> {
           plan: _planCtrl.text.trim(),
           nroCredencial: _credencialCtrl.text.trim(),
           cuil: _cuilCtrl.text.trim(),
-          fechaNacimiento: _fechaNacimientoCtrl.text.trim(),
+          fechaNacimiento: _fechaParaApi,
           observaciones: _observacionesCtrl.text.trim(),
         );
       } else {
@@ -523,7 +531,7 @@ class _PacienteFormSheetState extends State<_PacienteFormSheet> {
           plan: _planCtrl.text.trim(),
           nroCredencial: _credencialCtrl.text.trim(),
           cuil: _cuilCtrl.text.trim(),
-          fechaNacimiento: _fechaNacimientoCtrl.text.trim(),
+          fechaNacimiento: _fechaParaApi,
           observaciones: _observacionesCtrl.text.trim(),
           pacienteUuid: widget.paciente?.pacienteUuid,
         );
@@ -540,13 +548,58 @@ class _PacienteFormSheetState extends State<_PacienteFormSheet> {
     }
   }
 
+  DateTime? _parseFechaNacimiento(String? value) {
+    final text = (value ?? '').trim();
+    if (text.isEmpty) return null;
+    final iso = DateTime.tryParse(text);
+    if (iso != null) return DateTime(iso.year, iso.month, iso.day);
+    final parts = text.split('/');
+    if (parts.length == 3) {
+      final day = int.tryParse(parts[0]);
+      final month = int.tryParse(parts[1]);
+      final year = int.tryParse(parts[2]);
+      if (day != null && month != null && year != null) {
+        final parsed = DateTime(year, month, day);
+        if (parsed.year == year && parsed.month == month && parsed.day == day) {
+          return parsed;
+        }
+      }
+    }
+    return null;
+  }
+
+  String _twoDigits(int value) => value.toString().padLeft(2, '0');
+  String _fechaVisible(DateTime value) =>
+      '${_twoDigits(value.day)}/${_twoDigits(value.month)}/${value.year}';
+  String get _fechaParaApi => _fechaNacimiento == null
+      ? _fechaNacimientoSinParsear
+      : '${_fechaNacimiento!.year}-${_twoDigits(_fechaNacimiento!.month)}-${_twoDigits(_fechaNacimiento!.day)}';
+
+  Future<void> _seleccionarFechaNacimiento() async {
+    final today = DateTime.now();
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _fechaNacimiento ?? DateTime(today.year - 30),
+      firstDate: DateTime(1900),
+      lastDate: today,
+      helpText: 'Seleccionar fecha de nacimiento',
+      cancelText: 'Cancelar',
+      confirmText: 'Confirmar',
+    );
+    if (selected == null || !mounted) return;
+    setState(() {
+      _fechaNacimiento = selected;
+      _fechaNacimientoSinParsear = '';
+      _fechaNacimientoCtrl.text = _fechaVisible(selected);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = DocYaColors(DocYaThemeNotifier.instance.value);
     final _kSurface = t.surface;
     final _kTeal = t.teal;
     final _kText = t.textMain;
-    final _kMuted = t.textMuted;
     final viewInsets = MediaQuery.of(context).viewInsets.bottom;
     return Container(
       margin: EdgeInsets.fromLTRB(12, 0, 12, viewInsets + 12),
@@ -634,8 +687,14 @@ class _PacienteFormSheetState extends State<_PacienteFormSheet> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _fechaNacimientoCtrl,
+                readOnly: true,
+                onTap: _seleccionarFechaNacimiento,
                 style: GoogleFonts.manrope(color: _kText),
-                decoration: _inp('Fecha de nac. (YYYY-MM-DD)'),
+                decoration:
+                    _inp('Fecha de nacimiento', hint: 'Seleccionar fecha')
+                        .copyWith(
+                  suffixIcon: Icon(Icons.calendar_month_rounded, color: _kTeal),
+                ),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(

@@ -367,10 +367,11 @@ class _RegisterScreenProState extends State<RegisterScreenPro> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Center(
-                  child: Image.asset('assets/DOCYAPROBLANCO.png', height: 90)
-                      .animate()
-                      .fadeIn(duration: 600.ms)
-                      .slideY(begin: -0.3),
+                  child:
+                      Image.asset('assets/docyapro_definitivo.png', height: 90)
+                          .animate()
+                          .fadeIn(duration: 600.ms)
+                          .slideY(begin: -0.3),
                 ),
                 const SizedBox(height: 18),
                 ProHeroCard(

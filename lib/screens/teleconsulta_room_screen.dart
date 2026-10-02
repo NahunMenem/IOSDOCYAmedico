@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -7,11 +8,13 @@ import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../globals.dart';
 import '../services/active_consultation_service.dart';
+import '../widgets/livekit_native_room.dart';
 import 'certificado_screen.dart';
 import 'historia_clinica_screen.dart';
 import 'medicacion_plan_screen.dart';
@@ -26,6 +29,7 @@ class TeleconsultaRoomScreen extends StatefulWidget {
   final String roomUrl;
   final String pacienteUuid;
   final String pacienteNombre;
+  final String pacienteTelefono;
   final String pacienteMenorNombre;
   final String pacienteMenorDni;
   final String pacienteMenorFechaNacimiento;
@@ -40,6 +44,7 @@ class TeleconsultaRoomScreen extends StatefulWidget {
     required this.roomUrl,
     required this.pacienteUuid,
     required this.pacienteNombre,
+    this.pacienteTelefono = '',
     this.pacienteMenorNombre = '',
     this.pacienteMenorDni = '',
     this.pacienteMenorFechaNacimiento = '',
@@ -61,8 +66,14 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
   late final WebViewController _controller;
   Timer? _statusPoller;
   bool _loading = true;
+  bool _permissionsBlocked = false;
   bool _finalizando = false;
   bool _cerrada = false;
+  bool _statusInFlight = false;
+  int _skipStatusPolls = 0;
+  DateTime? _lastPingAt;
+
+  bool get _useNativeLiveKit => LiveKitNativeRoom.supports(widget.roomUrl);
 
   bool get _esPediatrica =>
       widget.categoriaConsulta == 'pediatria' &&
@@ -70,6 +81,18 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
 
   String get _pacienteAtendido =>
       _esPediatrica ? widget.pacienteMenorNombre : widget.pacienteNombre;
+
+  String get _telefonoPaciente {
+    final raw = widget.pacienteTelefono.trim();
+    if (raw.toLowerCase() == 'sin numero' ||
+        raw.toLowerCase() == 'sin número') {
+      return '';
+    }
+    return raw;
+  }
+
+  bool get _tieneTelefono =>
+      _telefonoPaciente.replaceAll(RegExp(r'\D'), '').length >= 7;
 
   String get _detallePacienteAtendido {
     if (!_esPediatrica) return '';
@@ -87,6 +110,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
   @override
   void initState() {
     super.initState();
+    ActiveConsultationService.instance.entrarEnPantallaConsulta();
     _guardarConsultaActiva();
     _marcarInicio();
     _controller = WebViewController()
@@ -115,6 +139,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
   @override
   void dispose() {
     _statusPoller?.cancel();
+    ActiveConsultationService.instance.salirDePantallaConsulta();
     super.dispose();
   }
 
@@ -130,16 +155,98 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
   }
 
   Future<void> _requestPermissionsAndLoad() async {
-    final statuses = await [Permission.camera, Permission.microphone].request();
-    final cameraGranted = statuses[Permission.camera]?.isGranted ?? false;
-    final micGranted = statuses[Permission.microphone]?.isGranted ?? false;
-    if (!cameraGranted || !micGranted) {
-      await openAppSettings();
-      return;
-    }
     if (mounted) {
-      _controller.loadRequest(Uri.parse(widget.roomUrl));
+      setState(() {
+        _loading = true;
+        _permissionsBlocked = false;
+      });
     }
+
+    try {
+      final statuses =
+          await [Permission.camera, Permission.microphone].request();
+      final cameraGranted = statuses[Permission.camera]?.isGranted ?? false;
+      final micGranted = statuses[Permission.microphone]?.isGranted ?? false;
+      if (!cameraGranted || !micGranted) {
+        if (mounted) {
+          setState(() {
+            _loading = false;
+            _permissionsBlocked = true;
+          });
+        }
+        return;
+      }
+      if (Platform.isAndroid) {
+        await Permission.bluetoothConnect.request();
+      }
+      if (mounted && _useNativeLiveKit) {
+        setState(() => _loading = false);
+      } else if (mounted) {
+        await _controller.loadRequest(Uri.parse(widget.roomUrl));
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _permissionsBlocked = true;
+        });
+      }
+    }
+  }
+
+  Widget _permissionRequired() {
+    return Container(
+      color: _bgBase,
+      padding: const EdgeInsets.all(28),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              PhosphorIconsFill.videoCamera,
+              color: _primary,
+              size: 52,
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Necesitamos cámara y micrófono',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.manrope(
+                color: _textMain,
+                fontSize: 20,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Permitilos para ingresar a la videollamada. La consulta seguirá activa mientras configurás los permisos.',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.manrope(
+                color: const Color(0xFF9FB6BD),
+                fontSize: 14,
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 22),
+            FilledButton.icon(
+              onPressed: _requestPermissionsAndLoad,
+              icon: const Icon(PhosphorIconsBold.checkCircle),
+              label: const Text('Permitir y volver a intentar'),
+              style: FilledButton.styleFrom(
+                backgroundColor: _primary,
+                foregroundColor: _textDark,
+                minimumSize: const Size(double.infinity, 52),
+              ),
+            ),
+            const SizedBox(height: 10),
+            const TextButton(
+              onPressed: openAppSettings,
+              child: Text('Abrir ajustes de la aplicación'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _marcarInicio() async {
@@ -157,14 +264,28 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
 
   Future<bool> _fetchStatus() async {
     if (_cerrada) return true;
-    _ping();
+    if (_statusInFlight) return false;
+    if (_skipStatusPolls > 0) {
+      _skipStatusPolls--;
+      return false;
+    }
+    _statusInFlight = true;
     try {
+      final now = DateTime.now();
+      if (_lastPingAt == null || now.difference(_lastPingAt!).inSeconds >= 16) {
+        _lastPingAt = now;
+        await _ping();
+      }
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('auth_token_medico') ?? '';
       final res = await http.get(
         Uri.parse('$API_URL/teleconsultas/${widget.consultaId}'),
         headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
-      );
+      ).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 503) {
+        _skipStatusPolls = 2;
+        return false;
+      }
       if (res.statusCode != 200 || !mounted) return false;
       final data = jsonDecode(res.body) as Map<String, dynamic>;
       if (data['estado'] == 'finalizada') {
@@ -173,6 +294,8 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
       }
     } catch (_) {
       // No cerramos la sala por una falla transitoria al consultar estado.
+    } finally {
+      _statusInFlight = false;
     }
     return false;
   }
@@ -186,14 +309,16 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('auth_token_medico') ?? '';
-      await http.post(
-        Uri.parse('$API_URL/teleconsultas/${widget.consultaId}/ping'),
-        headers: {
-          'Content-Type': 'application/json',
-          if (token.isNotEmpty) 'Authorization': 'Bearer $token',
-        },
-        body: jsonEncode({'rol': 'medico', 'medico_id': widget.medicoId}),
-      );
+      await http
+          .post(
+            Uri.parse('$API_URL/teleconsultas/${widget.consultaId}/ping'),
+            headers: {
+              'Content-Type': 'application/json',
+              if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({'rol': 'medico', 'medico_id': widget.medicoId}),
+          )
+          .timeout(const Duration(seconds: 8));
     } catch (_) {
       // Un ping perdido no es grave; el proximo poll lo reintenta.
     }
@@ -240,6 +365,115 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     } finally {
       if (mounted) setState(() => _finalizando = false);
     }
+  }
+
+  Future<void> _llamarPaciente() async {
+    if (!_tieneTelefono) return;
+    final uri = Uri(scheme: 'tel', path: _telefonoPaciente);
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) _mostrarErrorContacto();
+  }
+
+  Future<void> _escribirWhatsApp() async {
+    if (!_tieneTelefono) return;
+    final telefono = _telefonoPaciente.replaceAll(RegExp(r'\D'), '');
+    final mensaje = Uri.encodeComponent(
+      'Hola ${_pacienteAtendido}, soy tu médico de DocYa. '
+      'Tuvimos un inconveniente de conexión durante la teleconsulta.',
+    );
+    final opened = await launchUrl(
+      Uri.parse('https://wa.me/$telefono?text=$mensaje'),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened && mounted) _mostrarErrorContacto();
+  }
+
+  void _mostrarErrorContacto() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+          content: Text('No se pudo abrir la aplicación de contacto.')),
+    );
+  }
+
+  Future<void> _abrirContactoPaciente() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF102730),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Problemas de conexión',
+                style: GoogleFonts.manrope(
+                  color: _textMain,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                _tieneTelefono
+                    ? 'Contactá a $_pacienteAtendido sin finalizar la teleconsulta.'
+                    : 'El paciente no tiene un teléfono disponible para contacto.',
+                style: GoogleFonts.manrope(
+                  color: const Color(0xFF9FB6BD),
+                  fontSize: 13,
+                  height: 1.4,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _tieneTelefono
+                          ? () async {
+                              Navigator.of(sheetContext).pop();
+                              await _llamarPaciente();
+                            }
+                          : null,
+                      icon: const Icon(PhosphorIconsRegular.phoneCall),
+                      label: const Text('Llamar'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _textMain,
+                        minimumSize: const Size.fromHeight(50),
+                        side: const BorderSide(color: Color(0xFF42616B)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: _tieneTelefono
+                          ? () async {
+                              Navigator.of(sheetContext).pop();
+                              await _escribirWhatsApp();
+                            }
+                          : null,
+                      icon: const Icon(PhosphorIconsRegular.whatsappLogo),
+                      label: const Text('WhatsApp'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF25D366),
+                        foregroundColor: const Color(0xFF04232A),
+                        minimumSize: const Size.fromHeight(50),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _showFinalizarError() {
@@ -348,6 +582,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                     medicoId: widget.medicoId,
                     pacienteUuid: widget.pacienteUuid,
                     pacienteNombre: _pacienteAtendido,
+                    pacienteDetalle: _detallePacienteAtendido,
                   ),
                 ),
                 _toolTile(
@@ -360,6 +595,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                     medicoId: widget.medicoId,
                     pacienteUuid: widget.pacienteUuid,
                     pacienteNombre: _pacienteAtendido,
+                    pacienteDetalle: _detallePacienteAtendido,
                   ),
                 ),
                 _toolTile(
@@ -557,8 +793,47 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
         body: SafeArea(
           child: Stack(
             children: [
-              Positioned.fill(child: WebViewWidget(controller: _controller)),
-              if (!_loading && !_finalizando)
+              Positioned.fill(
+                child: _useNativeLiveKit
+                    ? LiveKitNativeRoom(
+                        roomUrl: widget.roomUrl,
+                        apiBaseUrl: API_URL,
+                        controlsBottom: 82,
+                      )
+                    : WebViewWidget(controller: _controller),
+              ),
+              if (_permissionsBlocked)
+                Positioned.fill(child: _permissionRequired()),
+              if (!_loading && !_permissionsBlocked && !_finalizando)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 18,
+                  child: Center(
+                    child: Material(
+                      color: const Color(0xFF102730).withOpacity(0.92),
+                      shape: const StadiumBorder(),
+                      child: InkWell(
+                        onTap: _abrirContactoPaciente,
+                        customBorder: const StadiumBorder(),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 13,
+                            vertical: 11,
+                          ),
+                          child: Icon(
+                            PhosphorIconsRegular.phoneDisconnect,
+                            color: _tieneTelefono
+                                ? _primary
+                                : const Color(0xFF9FB6BD),
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (!_loading && !_permissionsBlocked && !_finalizando)
                 Positioned(
                   left: 16,
                   bottom: 18,
@@ -586,7 +861,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                     ),
                   ),
                 ),
-              if (!_loading && !_finalizando)
+              if (!_loading && !_permissionsBlocked && !_finalizando)
                 Positioned(
                   right: 16,
                   bottom: 18,

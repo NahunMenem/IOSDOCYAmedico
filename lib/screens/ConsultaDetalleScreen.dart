@@ -5,10 +5,12 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../globals.dart';
+import '../widgets/patient_avatar.dart';
 import '../widgets/pro_ui.dart';
 import 'certificado_screen.dart';
 import 'historia_clinica_screen.dart';
@@ -181,6 +183,15 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
     ].where((value) => value.isNotEmpty).join(' · ');
   }
 
+  String? get _fotoPacienteAtendido {
+    // En consultas para otra persona paciente_uuid corresponde al solicitante.
+    // Evitamos mostrar una foto de otra persona hasta que el familiar tenga
+    // una foto propia asociada en la API.
+    if (_esOtraPersona) return null;
+    final value = widget.consulta['paciente_foto_perfil']?.toString().trim();
+    return value == null || value.isEmpty ? null : value;
+  }
+
   bool _puedeDocumentar(String estado) => !{
         'rechazada',
         'cancelada_paciente',
@@ -227,18 +238,13 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
                       .fadeIn(duration: 380.ms)
                       .slideY(begin: 0.18),
                   const SizedBox(height: 18),
-                  _quickMeta(c)
-                      .animate()
-                      .fadeIn(duration: 430.ms)
-                      .slideY(begin: 0.12),
-                  const SizedBox(height: 18),
                   _sectionCard(
-                    title: 'Informacion de la consulta',
+                    title: 'Motivo de consulta',
                     child: Column(
                       children: [
                         _infoCard(
                           icon: PhosphorIconsRegular.heartbeat,
-                          titulo: 'Motivo',
+                          titulo: 'Consulta',
                           contenido: (c['motivo'] ?? 'Sin motivo especificado')
                               .toString(),
                         ),
@@ -250,18 +256,13 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
                               : (c['paciente_nombre'] ?? 'Desconocido')
                                   .toString(),
                         ),
-                        _infoCard(
-                          icon: PhosphorIconsRegular.mapPin,
-                          titulo: 'Direccion',
-                          contenido:
-                              (c['direccion'] ?? 'No disponible').toString(),
-                        ),
-                        _infoCard(
-                          icon: PhosphorIconsRegular.calendarBlank,
-                          titulo: 'Fecha',
-                          contenido: (c['creado_en'] ?? '-').toString(),
-                          last: true,
-                        ),
+                        if ((c['direccion'] ?? '').toString().trim().isNotEmpty)
+                          _infoCard(
+                            icon: PhosphorIconsRegular.mapPin,
+                            titulo: 'Dirección de atención',
+                            contenido: c['direccion'].toString(),
+                            last: true,
+                          ),
                       ],
                     ),
                   ).animate().fadeIn(duration: 470.ms).slideY(begin: 0.12),
@@ -275,26 +276,18 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
                   const SizedBox(height: 18),
                   if (_historiaClinica != null) ...[
                     _sectionCard(
-                      title: 'Historia clinica cargada',
+                      title: 'Ficha clínica',
                       child: _historiaClinicaCard(_historiaClinica!),
                     ).animate().fadeIn(duration: 500.ms).slideY(begin: 0.10),
                     const SizedBox(height: 18),
                   ],
                   if (_documentos.isNotEmpty)
                     _sectionCard(
-                      title: 'Documentos clinicos',
+                      title: 'Documentación emitida',
                       child: Column(
                         children: [
                           for (int i = 0; i < _documentos.length; i++) ...[
-                            _botonAccion(
-                              icon: _documentoIcono(_documentos[i]),
-                              label:
-                                  'Ver ${(_documentos[i]['tipo'] ?? 'documento').toString().toLowerCase()}',
-                              color: _documentoColor(_documentos[i]),
-                              onTap: () => _abrirEnlace(
-                                (_documentos[i]['url'] ?? '').toString(),
-                              ),
-                            ),
+                            _documentoEmitido(_documentos[i]),
                             if (i < _documentos.length - 1)
                               const SizedBox(height: 15),
                           ],
@@ -311,6 +304,51 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
                 ],
               ),
       ),
+    );
+  }
+
+  Widget _documentoEmitido(Map<String, dynamic> documento) {
+    final tipo = (documento['tipo'] ?? 'Documento médico').toString();
+    final url = (documento['url'] ?? '').toString();
+    final fecha = (documento['creado_en'] ?? documento['fecha_emision'] ?? '')
+        .toString()
+        .trim();
+    final color = _documentoColor(documento);
+    return Row(
+      children: [
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: .14),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(_documentoIcono(documento), color: color),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tipo,
+                  style: GoogleFonts.manrope(
+                      color: ProPalette.textMain, fontWeight: FontWeight.w800)),
+              if (fecha.isNotEmpty)
+                Text('Emitido $fecha',
+                    style: GoogleFonts.manrope(
+                        color: ProPalette.textMuted, fontSize: 11.5)),
+            ],
+          ),
+        ),
+        TextButton(
+            onPressed: url.isEmpty ? null : () => _abrirEnlace(url),
+            child: const Text('Ver')),
+        IconButton(
+          tooltip: 'Compartir',
+          onPressed: url.isEmpty ? null : () => Share.share(url),
+          icon: const Icon(PhosphorIconsRegular.shareNetwork),
+        ),
+      ],
     );
   }
 
@@ -433,21 +471,10 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
         children: [
           Row(
             children: [
-              Container(
-                width: 54,
-                height: 54,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  color: color.withOpacity(0.14),
-                  border: Border.all(color: color.withOpacity(0.26)),
-                ),
-                child: Icon(
-                  (c['canal_atencion'] ?? '').toString() == 'teleconsulta'
-                      ? PhosphorIconsRegular.videoCamera
-                      : PhosphorIconsRegular.stethoscope,
-                  color: color,
-                  size: 26,
-                ),
+              PatientAvatar(
+                imageUrl: _fotoPacienteAtendido,
+                name: _pacienteAtendido,
+                size: 64,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -462,11 +489,20 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Consulta #${c["id"] ?? "-"}',
+                      _pacienteAtendido,
                       style: GoogleFonts.manrope(
                         color: ProPalette.textMain,
                         fontSize: 22,
                         fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Consulta #${c["id"] ?? "-"}',
+                      style: GoogleFonts.manrope(
+                        color: ProPalette.textMuted,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
@@ -477,91 +513,11 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
           ),
           const SizedBox(height: 14),
           Text(
-            _pacienteAtendido,
-            style: GoogleFonts.manrope(
-              color: ProPalette.textMain,
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
             (c['motivo'] ?? 'Sin motivo especificado').toString(),
             style: GoogleFonts.manrope(
               color: ProPalette.textMuted,
               fontSize: 14,
               height: 1.45,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _quickMeta(Map<String, dynamic> c) {
-    return Row(
-      children: [
-        Expanded(
-          child: _metaCard(
-            icon: PhosphorIconsRegular.user,
-            label: 'Paciente',
-            value: _pacienteAtendido,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _metaCard(
-            icon: PhosphorIconsRegular.calendarBlank,
-            label: 'Fecha',
-            value: (c['creado_en'] ?? '-').toString(),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _metaCard({
-    required IconData icon,
-    required String label,
-    required String value,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.05),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withOpacity(0.08)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            height: 32,
-            width: 32,
-            decoration: BoxDecoration(
-              color: ProPalette.accent.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: ProPalette.accent, size: 17),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            label,
-            style: GoogleFonts.manrope(
-              color: ProPalette.textMuted,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.manrope(
-              color: ProPalette.textMain,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w700,
             ),
           ),
         ],
@@ -648,31 +604,28 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
 
   Widget _historiaClinicaCard(Map<String, dynamic> historia) {
     final signos = historia['signos_vitales'];
-    final rows = <MapEntry<String, String>>[
-      MapEntry('Motivo', (historia['motivo'] ?? '').toString()),
-      MapEntry('Diagnostico', (historia['diagnostico'] ?? '').toString()),
-      if (signos is Map)
-        MapEntry(
-          'Signos vitales',
-          [
-            if ((signos['ta'] ?? '').toString().trim().isNotEmpty)
-              "TA ${signos['ta']}",
-            if ((signos['sat'] ?? '').toString().trim().isNotEmpty)
-              "Sat ${signos['sat']}",
-            if ((signos['temp'] ?? '').toString().trim().isNotEmpty)
-              "Temp ${signos['temp']}",
-            if ((signos['fc'] ?? '').toString().trim().isNotEmpty)
-              "FC ${signos['fc']}",
-          ].join(' · '),
-        ),
+    final diagnostico = (historia['diagnostico'] ?? '').toString().trim();
+    final motivo = (historia['motivo'] ?? '').toString().trim();
+    final evaluaciones = <MapEntry<String, String>>[
       MapEntry('Respiratorio', (historia['respiratorio'] ?? '').toString()),
       MapEntry('Cardiovascular', (historia['cardio'] ?? '').toString()),
       MapEntry('Abdomen', (historia['abdomen'] ?? '').toString()),
       MapEntry('SNC', (historia['snc'] ?? '').toString()),
       MapEntry('Observaciones', (historia['observacion'] ?? '').toString()),
     ].where((item) => item.value.trim().isNotEmpty).toList();
+    final vitales = signos is Map
+        ? <MapEntry<String, String>>[
+            MapEntry('TA', (signos['ta'] ?? '').toString()),
+            MapEntry('FC', (signos['fc'] ?? '').toString()),
+            MapEntry('Sat O₂', (signos['sat'] ?? '').toString()),
+            MapEntry('Temp.', (signos['temp'] ?? '').toString()),
+          ].where((item) => item.value.trim().isNotEmpty).toList()
+        : <MapEntry<String, String>>[];
 
-    if (rows.isEmpty) {
+    if (motivo.isEmpty &&
+        diagnostico.isEmpty &&
+        evaluaciones.isEmpty &&
+        vitales.isEmpty) {
       return const ProEmptyState(
         icon: Icons.note_alt_outlined,
         title: 'Sin detalle para mostrar',
@@ -681,17 +634,90 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
     }
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (int i = 0; i < rows.length; i++)
-          _infoCard(
-            icon: Icons.note_alt_outlined,
-            titulo: rows[i].key,
-            contenido: rows[i].value,
-            last: i == rows.length - 1,
+        if (motivo.isNotEmpty) _clinicalSection('Motivo de consulta', motivo),
+        if (diagnostico.isNotEmpty) ...[
+          if (motivo.isNotEmpty) const Divider(height: 28),
+          _clinicalSection('Diagnóstico', diagnostico),
+        ],
+        if (vitales.isNotEmpty) ...[
+          const Divider(height: 28),
+          Text('Examen clínico',
+              style: GoogleFonts.manrope(
+                  color: ProPalette.textMain,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15)),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: vitales
+                .map((vital) => _vitalBlock(vital.key, vital.value))
+                .toList(),
           ),
+        ],
+        if (evaluaciones.isNotEmpty) ...[
+          const Divider(height: 28),
+          for (final item in evaluaciones) ...[
+            _clinicalEvaluation(item.key, item.value),
+            if (item != evaluaciones.last) const Divider(height: 22),
+          ],
+        ],
       ],
     );
   }
+
+  Widget _clinicalSection(String title, String value) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title,
+              style: GoogleFonts.manrope(
+                  color: ProPalette.textMain,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15)),
+          const SizedBox(height: 6),
+          Text(value,
+              style: GoogleFonts.manrope(
+                  color: ProPalette.textMuted, fontSize: 13.5, height: 1.45)),
+        ],
+      );
+
+  Widget _vitalBlock(String label, String value) => Container(
+        width: 84,
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: .045),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white.withValues(alpha: .1)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label,
+                style: GoogleFonts.manrope(
+                    color: ProPalette.primary,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            Text(value,
+                style: GoogleFonts.manrope(
+                    color: ProPalette.textMain,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800)),
+          ],
+        ),
+      );
+
+  Widget _clinicalEvaluation(String title, String value) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(PhosphorIconsRegular.stethoscope,
+              color: ProPalette.primary, size: 19),
+          const SizedBox(width: 10),
+          Expanded(child: _clinicalSection(title, value)),
+        ],
+      );
 
   Widget _botonAccion({
     required IconData icon,

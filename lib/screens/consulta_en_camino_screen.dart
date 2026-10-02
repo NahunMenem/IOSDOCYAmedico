@@ -25,6 +25,7 @@ class ConsultaEnCaminoScreen extends StatefulWidget {
   final int medicoId;
   final String pacienteUuid;
   final String pacienteNombre;
+  final String? pacienteFotoPerfil;
   final String solicitanteNombre;
   final int? pacienteEdad;
   final String direccion;
@@ -49,6 +50,7 @@ class ConsultaEnCaminoScreen extends StatefulWidget {
     required this.medicoId,
     required this.pacienteUuid,
     required this.pacienteNombre,
+    this.pacienteFotoPerfil,
     this.solicitanteNombre = '',
     this.pacienteEdad,
     required this.direccion,
@@ -73,7 +75,12 @@ class ConsultaEnCaminoScreen extends StatefulWidget {
 }
 
 class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
-  static const double _distanciaMinimaLlegadaMetros = 100;
+  static const String _whatsAppSoporte = '5491168700607';
+  // Una posición GPS urbana puede variar varias decenas de metros. Antes el
+  // botón quedaba bloqueado con una lectura vieja aunque el médico ya estaba
+  // en la puerta. Al tocarlo siempre pedimos una posición fresca y validamos
+  // un radio prudente alrededor del domicilio.
+  static const double _distanciaMinimaLlegadaMetros = 200;
   final Color bgBase = const Color(0xFF071820);
   final Color bgSurface = const Color(0xFF102730);
   final Color primaryColor = const Color(0xFF25D7C8);
@@ -110,6 +117,8 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
   bool _pagado = false;
   String _metodoPago = "";
   int? _montoACobrar;
+  int? _honorarioProfesional;
+  int? _cargoGestion;
   int? _etaMin;
   Timer? _asignacionTimer;
   bool _consultaReasignada = false;
@@ -159,7 +168,12 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final medicoActual = int.tryParse(data['medico_id']?.toString() ?? '');
       final estado = (data['estado'] ?? '').toString().toLowerCase();
-      const estadosActivos = {'aceptada', 'en_camino', 'en_domicilio', 'atendiendo'};
+      const estadosActivos = {
+        'aceptada',
+        'en_camino',
+        'en_domicilio',
+        'atendiendo'
+      };
       if (medicoActual == widget.medicoId && estadosActivos.contains(estado)) {
         return;
       }
@@ -290,6 +304,8 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
         _pagado = data["pagado"] ?? false;
         _metodoPago = data["metodo"] ?? "";
         _montoACobrar = (data["monto_a_cobrar"] as num?)?.round();
+        _honorarioProfesional = (data["monto_profesional"] as num?)?.round();
+        _cargoGestion = (data["cargo_gestion"] as num?)?.round();
       });
     } catch (e) {
       debugPrint("Error verificando pago en camino: $e");
@@ -406,16 +422,57 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
     return distancia != null && distancia <= _distanciaMinimaLlegadaMetros;
   }
 
+  Future<void> _confirmarLlegadaConUbicacionActual() async {
+    if (_cargandoLlegada) return;
+
+    try {
+      final posicion = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+      ).timeout(const Duration(seconds: 12));
+      _actualizarPosicionEnMapa(posicion);
+
+      final distancia = Geolocator.distanceBetween(
+        posicion.latitude,
+        posicion.longitude,
+        widget.lat,
+        widget.lng,
+      );
+      if (distancia > _distanciaMinimaLlegadaMetros) {
+        if (!mounted) return;
+        DocYaSnackbar.show(
+          context,
+          title: 'Todavía no llegaste al domicilio',
+          message:
+              'Estás a ${distancia.ceil()} m. Acercate un poco más y volvé a intentar.',
+          type: SnackType.warning,
+        );
+        return;
+      }
+    } catch (_) {
+      if (!mounted) return;
+      DocYaSnackbar.show(
+        context,
+        title: 'No pudimos validar tu ubicación',
+        message:
+            'Revisá que el GPS y el permiso de ubicación estén activos e intentá nuevamente.',
+        type: SnackType.warning,
+      );
+      return;
+    }
+
+    await _llegueAlDomicilio();
+  }
+
   String _mensajeLlegada() {
     final distancia = _distanciaAlPacienteMetros();
     if (distancia == null) {
-      return "Estamos obteniendo tu ubicaciÃ³n actual para validar la llegada.";
+      return "Vamos a actualizar tu ubicación al confirmar la llegada.";
     }
     if (distancia <= _distanciaMinimaLlegadaMetros) {
       return "Ya estás dentro del rango para iniciar la consulta.";
     }
 
-    return "Acercate un poco más. Faltan ${distancia.ceil()} m para habilitar el inicio.";
+    return "Estás a ${distancia.ceil()} m del domicilio.";
   }
 
   Set<Marker> _buildMarkers() {
@@ -520,13 +577,30 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
     );
   }
 
+  Future<void> _contactarSoporte() async {
+    final mensaje = Uri.encodeComponent(
+      'Hola, soy un profesional de DocYa. Necesito ayuda con la consulta '
+      '#${widget.consultaId} para ${widget.pacienteNombre}.',
+    );
+    final uri = Uri.parse('https://wa.me/$_whatsAppSoporte?text=$mensaje');
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      DocYaSnackbar.show(
+        context,
+        title: 'No se pudo abrir WhatsApp',
+        message: 'Intentá nuevamente o verificá que WhatsApp esté instalado.',
+        type: SnackType.warning,
+      );
+    }
+  }
+
   Future<void> _llegueAlDomicilio() async {
     if (_cargandoLlegada) return;
 
     setState(() => _cargandoLlegada = true);
     try {
       final resp = await http.post(
-        Uri.parse("$API_URL/consultas/${widget.consultaId}/iniciar"),
+        Uri.parse("$API_URL/consultas/${widget.consultaId}/llego"),
         headers: {"Content-Type": "application/json"},
         body: jsonEncode({"medico_id": widget.medicoId}),
       );
@@ -546,6 +620,7 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
             medicoId: widget.medicoId,
             pacienteUuid: widget.pacienteUuid,
             pacienteNombre: widget.pacienteNombre,
+            pacienteFotoPerfil: widget.pacienteFotoPerfil,
             solicitanteNombre: widget.solicitanteNombre,
             direccion: widget.direccion,
             telefono: widget.telefono,
@@ -582,6 +657,27 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
   String _etaLabel() {
     if (_etaMin != null && _etaMin! > 0) return "${_etaMin} min";
     return "En ruta";
+  }
+
+  Widget _avatarPaciente() {
+    final foto = widget.pacienteFotoPerfil?.trim() ?? '';
+    return Container(
+      width: 46,
+      height: 46,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: primaryColor.withOpacity(0.18),
+      ),
+      child: foto.isEmpty
+          ? Icon(PhosphorIconsRegular.user, color: primaryColor, size: 21)
+          : Image.network(
+              foto,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Icon(PhosphorIconsRegular.user,
+                  color: primaryColor, size: 21),
+            ),
+    );
   }
 
   Widget _buildProgressStep(String label, bool active, bool current) {
@@ -676,14 +772,21 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
 
     if (_metodoPago == "efectivo") {
       final monto = _montoACobrar;
+      final honorario = _honorarioProfesional;
       return _infoBanner(
         icon: PhosphorIconsRegular.money,
         title: monto == null
             ? "Cobro en efectivo"
-            : "Cobrar \$${_formatearMonto(monto)} en efectivo",
+            : "Cobrar al paciente \$${_formatearMonto(monto)}",
         subtitle: monto == null
             ? "Estamos obteniendo la tarifa confirmada"
-            : "Tarifa fijada según la hora en que aceptaste la consulta",
+            : honorario == null
+                ? "Tarifa fijada según la hora en que aceptaste la consulta"
+                : [
+                    if ((_cargoGestion ?? 0) > 0)
+                      "Incluye \$${_formatearMonto(_cargoGestion!)} de IVA y gestión DocYa",
+                    "Tu honorario neto: \$${_formatearMonto(honorario)}",
+                  ].join('\n'),
         borderColor: warningColor.withOpacity(0.32),
         bgColor: warningColor.withOpacity(0.08),
         iconColor: warningColor,
@@ -982,19 +1085,7 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
                               children: [
                                 Row(
                                   children: [
-                                    Container(
-                                      width: 46,
-                                      height: 46,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: primaryColor.withOpacity(0.18),
-                                      ),
-                                      child: Icon(
-                                        PhosphorIconsRegular.user,
-                                        color: primaryColor,
-                                        size: 21,
-                                      ),
-                                    ),
+                                    _avatarPaciente(),
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Column(
@@ -1193,6 +1284,35 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
                                 ),
                                 const SizedBox(height: 10),
                                 OutlinedButton.icon(
+                                  onPressed: _contactarSoporte,
+                                  icon: Icon(
+                                    PhosphorIconsRegular.whatsappLogo,
+                                    color: const Color(0xFF4ADE80),
+                                  ),
+                                  label: Text(
+                                    'Contactar a soporte',
+                                    style: GoogleFonts.manrope(
+                                      color: textMain,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize:
+                                        const Size(double.infinity, 48),
+                                    side: BorderSide(
+                                      color: const Color(0xFF4ADE80)
+                                          .withOpacity(0.38),
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                    ),
+                                    backgroundColor: const Color(0xFF4ADE80)
+                                        .withOpacity(0.06),
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                OutlinedButton.icon(
                                   onPressed: _abrirEnGoogleMaps,
                                   icon: Icon(
                                     PhosphorIconsRegular.paperPlaneTilt,
@@ -1235,10 +1355,9 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
                                 SizedBox(
                                   width: double.infinity,
                                   child: ElevatedButton(
-                                    onPressed: _cargandoLlegada ||
-                                            !_puedeConfirmarLlegada()
+                                    onPressed: _cargandoLlegada
                                         ? null
-                                        : _llegueAlDomicilio,
+                                        : _confirmarLlegadaConUbicacionActual,
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: primaryColor,
                                       disabledBackgroundColor:

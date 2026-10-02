@@ -41,7 +41,6 @@ class _InicioScreenState extends State<InicioScreen>
   int totalGanancias = 0;
   Timer? _timerUbicacion;
 
-
   late AnimationController _pulseController;
 
   final String _mapStyle = '''
@@ -76,7 +75,6 @@ class _InicioScreenState extends State<InicioScreen>
     _detenerServicioBackground();
     _timerUbicacion?.cancel();
     super.dispose();
-    
   }
 
   // --------------------------------------------------------
@@ -144,9 +142,6 @@ class _InicioScreenState extends State<InicioScreen>
     }
   }
 
-
-
-
   // --------------------------------------------------------
   // Cargar disponibilidad
   // --------------------------------------------------------
@@ -192,7 +187,6 @@ class _InicioScreenState extends State<InicioScreen>
       },
     );
   }
-
 
   // --------------------------------------------------------
   // Cargar estadísticas
@@ -249,7 +243,6 @@ class _InicioScreenState extends State<InicioScreen>
     service.invoke("setUserId", {"userId": widget.userId});
   }
 
-
   // --------------------------------------------------------
   // 🛑 DETENER SERVICIO BACKGROUND
   // --------------------------------------------------------
@@ -260,7 +253,6 @@ class _InicioScreenState extends State<InicioScreen>
     }
     _timerUbicacion?.cancel();
     _timerUbicacion = null;
-
   }
 
   // --------------------------------------------------------
@@ -398,11 +390,7 @@ class _InicioScreenState extends State<InicioScreen>
         type: SnackType.error,
       );
     }
-
   }
-
-
-
 
   // --------------------------------------------------------
   // MAPA
@@ -436,7 +424,7 @@ class _InicioScreenState extends State<InicioScreen>
             left: 0,
             right: 0,
             child: Center(
-              child: Image.asset("assets/DOCYAPROBLANCO.png", height: 40)
+              child: Image.asset("assets/docyapro_definitivo.png", height: 40)
                   .animate()
                   .fadeIn(duration: 600.ms)
                   .slideY(begin: -0.3),
@@ -461,8 +449,8 @@ class _InicioScreenState extends State<InicioScreen>
                         height: 120,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color:
-                              const Color(0xFF14B8A6).withOpacity(opacity * 0.3),
+                          color: const Color(0xFF14B8A6)
+                              .withOpacity(opacity * 0.3),
                         ),
                       ),
                     );
@@ -541,7 +529,6 @@ class _InicioScreenState extends State<InicioScreen>
                     color: Colors.black87,
                   ),
                 ),
-
               ],
             ),
             _conectando
@@ -558,12 +545,11 @@ class _InicioScreenState extends State<InicioScreen>
                     activeColor: const Color(0xFF14B8A6),
                     onChanged: _handleToggleDisponible,
                   ),
-
-                      ],
-                    ),
-                  ),
-                );
-              }
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _buildStatsInferiores() {
     return Card(

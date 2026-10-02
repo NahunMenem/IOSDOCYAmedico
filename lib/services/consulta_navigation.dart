@@ -34,7 +34,12 @@ Route<dynamic> buildConsultaRoute({
   final medicoId = int.parse(profesionalId);
   final pacienteUuid = (data["paciente_uuid"] ?? "").toString();
   final pacienteNombre = (data["paciente_nombre"] ?? "Paciente").toString();
+  final pacienteFotoPerfil = (data["paciente_foto_perfil"] ?? "").toString();
+  final solicitanteNombre = (data["solicitante_nombre"] ?? "").toString();
+  final pacienteEdad = int.tryParse(data["paciente_edad"]?.toString() ?? '');
   final direccion = (data["direccion"] ?? "").toString();
+  final indicacionesDomicilio =
+      (data["indicaciones_domicilio"] ?? "").toString();
   final telefono = (data["paciente_telefono"] ?? "").toString();
   final motivo = (data["motivo"] ?? "").toString();
   final categoriaConsulta = (data["categoria_consulta"] ?? "").toString();
@@ -56,7 +61,11 @@ Route<dynamic> buildConsultaRoute({
           medicoId: medicoId,
           pacienteUuid: pacienteUuid,
           pacienteNombre: pacienteNombre,
+          pacienteFotoPerfil: pacienteFotoPerfil,
+          solicitanteNombre: solicitanteNombre,
+          pacienteEdad: pacienteEdad,
           direccion: direccion,
+          indicacionesDomicilio: indicacionesDomicilio,
           telefono: telefono,
           motivo: motivo,
           categoriaConsulta: categoriaConsulta,
@@ -75,6 +84,8 @@ Route<dynamic> buildConsultaRoute({
           medicoId: medicoId,
           pacienteUuid: pacienteUuid,
           pacienteNombre: pacienteNombre,
+          pacienteFotoPerfil: pacienteFotoPerfil,
+          solicitanteNombre: solicitanteNombre,
           direccion: direccion,
           telefono: telefono,
           motivo: motivo,
@@ -114,6 +125,7 @@ Route<dynamic> buildActiveConsultationRoute(
         roomUrl: info.videoUrl ?? '',
         pacienteUuid: info.pacienteUuid,
         pacienteNombre: info.pacienteNombre,
+        pacienteTelefono: info.pacienteTelefono,
         pacienteMenorNombre: info.pacienteMenorNombre,
         pacienteMenorDni: info.pacienteMenorDni,
         pacienteMenorFechaNacimiento: info.pacienteMenorFechaNacimiento,
@@ -131,6 +143,9 @@ Route<dynamic> buildActiveConsultationRoute(
       'profesional_tipo': info.tipo,
       'paciente_uuid': info.pacienteUuid,
       'paciente_nombre': info.pacienteNombre,
+      'paciente_foto_perfil': info.pacienteFotoPerfil ?? '',
+      'solicitante_nombre': info.solicitanteNombre,
+      'paciente_edad': info.pacienteEdad,
       'paciente_telefono': info.pacienteTelefono,
       'direccion': info.direccion,
       'motivo': info.motivo,

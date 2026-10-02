@@ -21,8 +21,7 @@ class CuentaEnRevisionScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final primerNombre = (nombre ?? '').trim().split(' ').first;
-    final saludoNombre =
-        primerNombre.isNotEmpty ? primerNombre : 'Profesional';
+    final saludoNombre = primerNombre.isNotEmpty ? primerNombre : 'Profesional';
 
     return Scaffold(
       body: ProBackground(
@@ -31,7 +30,7 @@ class CuentaEnRevisionScreen extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
             child: Column(
               children: [
-                Image.asset('assets/DOCYAPROBLANCO.png', height: 80),
+                Image.asset('assets/docyapro_definitivo.png', height: 80),
                 const SizedBox(height: 28),
 
                 // ── ICONO DE ESTADO ──────────────────────────────────
@@ -98,8 +97,8 @@ class CuentaEnRevisionScreen extends StatelessWidget {
 
                 // ── BADGE TIEMPO ESTIMADO ────────────────────────────
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 16, vertical: 10),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   decoration: BoxDecoration(
                     color: const Color(0xFFFBBF24).withOpacity(0.12),
                     borderRadius: BorderRadius.circular(999),
@@ -219,8 +218,8 @@ class CuentaEnRevisionScreen extends StatelessWidget {
 
                 // ── BOTÓN SOPORTE WHATSAPP ───────────────────────────
                 _glassCard(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 20, vertical: 16),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
                   child: Row(
                     children: [
                       Container(
@@ -295,8 +294,7 @@ class CuentaEnRevisionScreen extends StatelessWidget {
                   width: double.infinity,
                   child: OutlinedButton(
                     style: OutlinedButton.styleFrom(
-                      side: BorderSide(
-                          color: Colors.white.withOpacity(0.18)),
+                      side: BorderSide(color: Colors.white.withOpacity(0.18)),
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 15),
                       shape: RoundedRectangleBorder(
