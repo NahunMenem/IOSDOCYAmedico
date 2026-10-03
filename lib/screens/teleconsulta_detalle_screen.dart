@@ -90,8 +90,8 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
     final foto = _esOtraPersona(data)
         ? ''
         : (data['paciente_foto_perfil'] ?? data['foto_perfil'] ?? '')
-            .toString()
-            .trim();
+              .toString()
+              .trim();
 
     return Container(
       width: 52,
@@ -127,7 +127,24 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
       );
       if (res.statusCode != 200 || !mounted) return;
       final remoto = jsonDecode(res.body) as Map<String, dynamic>;
-      setState(() => _detalle = {...widget.consulta, ...remoto});
+      final distanciaLista = double.tryParse(
+        (widget.consulta['distancia_km'] ?? '').toString(),
+      );
+      final distanciaRemota = double.tryParse(
+        (remoto['distancia_km'] ?? '').toString(),
+      );
+      final conservarDistanciaLista =
+          (distanciaRemota == null || distanciaRemota <= 0) &&
+          distanciaLista != null &&
+          distanciaLista > 0;
+      setState(
+        () => _detalle = {
+          ...widget.consulta,
+          ...remoto,
+          if (conservarDistanciaLista)
+            'distancia_km': widget.consulta['distancia_km'],
+        },
+      );
     } catch (_) {}
   }
 
@@ -170,8 +187,9 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
           // Si la consulta ya tiene un importe asignado, se respeta ese
           // valor. El endpoint completa el neto profesional y sólo actúa
           // como respaldo del total cuando la consulta aún no lo trae.
-          _tarifaEstimada =
-              existente != null && existente > 0 ? existente : monto;
+          _tarifaEstimada = existente != null && existente > 0
+              ? existente
+              : monto;
           _gananciaEstimada = gananciaExistente != null && gananciaExistente > 0
               ? gananciaExistente
               : ganancia;
@@ -192,8 +210,9 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
   Future<void> _abrirGoogleMaps() async {
     final lat = double.tryParse((_data['lat'] ?? '').toString());
     final lng = double.tryParse((_data['lng'] ?? '').toString());
-    final destination =
-        lat != null && lng != null ? '$lat,$lng' : _ubicacion(_data);
+    final destination = lat != null && lng != null
+        ? '$lat,$lng'
+        : _ubicacion(_data);
     final uri = Uri.parse(
       'https://www.google.com/maps/dir/?api=1&destination=${Uri.encodeComponent(destination)}',
     );
@@ -213,9 +232,11 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('auth_token_medico') ?? '';
     final res = await http.post(
-      Uri.parse(_esDomicilio
-          ? '$API_URL/consultas/${widget.consulta['id']}/aceptar'
-          : '$API_URL/teleconsultas/${widget.consulta['id']}/aceptar'),
+      Uri.parse(
+        _esDomicilio
+            ? '$API_URL/consultas/${widget.consulta['id']}/aceptar'
+            : '$API_URL/teleconsultas/${widget.consulta['id']}/aceptar',
+      ),
       headers: {
         'Content-Type': 'application/json',
         if (token.isNotEmpty) 'Authorization': 'Bearer $token',
@@ -246,11 +267,7 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
     if (_esDomicilio) {
       Navigator.of(context).pushReplacement(
         buildConsultaRoute(
-          data: {
-            ..._data,
-            'estado': 'aceptada',
-            'medico_id': widget.medicoId,
-          },
+          data: {..._data, 'estado': 'aceptada', 'medico_id': widget.medicoId},
           profesionalId: widget.medicoId.toString(),
         ),
       );
@@ -310,12 +327,16 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
                   children: [
                     IconButton(
                       onPressed: () => Navigator.of(context).maybePop(),
-                      icon: const Icon(PhosphorIconsRegular.arrowLeft,
-                          color: ProPalette.textMain),
+                      icon: const Icon(
+                        PhosphorIconsRegular.arrowLeft,
+                        color: ProPalette.textMain,
+                      ),
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 6),
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: accent.withOpacity(0.14),
                         borderRadius: BorderRadius.circular(999),
@@ -420,7 +441,8 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
                                   color: accent.withOpacity(0.14),
                                   shape: BoxShape.circle,
                                   border: Border.all(
-                                      color: accent.withOpacity(0.3)),
+                                    color: accent.withOpacity(0.3),
+                                  ),
                                 ),
                                 child: Icon(
                                   _esDomicilio
@@ -439,8 +461,8 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
                                       asignada
                                           ? 'Sala lista para ingresar'
                                           : _esDomicilio
-                                              ? 'Consulta a domicilio'
-                                              : 'Consulta online',
+                                          ? 'Consulta a domicilio'
+                                          : 'Consulta online',
                                       style: GoogleFonts.manrope(
                                         color: ProPalette.textMuted,
                                         fontSize: 12,
@@ -469,14 +491,17 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
                               child: OutlinedButton.icon(
                                 onPressed: _abrirGoogleMaps,
                                 icon: const Icon(PhosphorIconsRegular.mapPin),
-                                label:
-                                    const Text('Ver ubicación en Google Maps'),
+                                label: const Text(
+                                  'Ver ubicación en Google Maps',
+                                ),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: accent,
                                   side: BorderSide(
-                                      color: accent.withOpacity(0.45)),
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 12),
+                                    color: accent.withOpacity(0.45),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 12,
+                                  ),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(14),
                                   ),
@@ -502,8 +527,11 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
                           children: [
                             Row(
                               children: [
-                                Icon(PhosphorIconsRegular.doorOpen,
-                                    color: accent, size: 17),
+                                Icon(
+                                  PhosphorIconsRegular.doorOpen,
+                                  color: accent,
+                                  size: 17,
+                                ),
                                 const SizedBox(width: 7),
                                 Text(
                                   'INDICACIONES PARA LLEGAR',
@@ -538,8 +566,11 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
                         children: [
                           Row(
                             children: [
-                              Icon(PhosphorIconsRegular.heartbeat,
-                                  color: accent, size: 16),
+                              Icon(
+                                PhosphorIconsRegular.heartbeat,
+                                color: accent,
+                                size: 16,
+                              ),
                               const SizedBox(width: 6),
                               Text(
                                 'MOTIVO DE CONSULTA',
@@ -578,11 +609,12 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
                             Row(
                               children: [
                                 Icon(
-                                    _esPediatrica(data)
-                                        ? PhosphorIconsRegular.babyCarriage
-                                        : PhosphorIconsRegular.user,
-                                    color: accent,
-                                    size: 16),
+                                  _esPediatrica(data)
+                                      ? PhosphorIconsRegular.babyCarriage
+                                      : PhosphorIconsRegular.user,
+                                  color: accent,
+                                  size: 16,
+                                ),
                                 const SizedBox(width: 6),
                                 Text(
                                   _esPediatrica(data)
@@ -654,7 +686,8 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
                             icon: PhosphorIconsRegular.pulse,
                             label: 'Estado',
                             value: _estadoLabel(
-                                (data['estado'] ?? '-').toString()),
+                              (data['estado'] ?? '-').toString(),
+                            ),
                           ),
                           if (data['paciente_edad'] != null &&
                               data['paciente_edad'].toString().isNotEmpty) ...[
@@ -721,8 +754,8 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
                     onTap: _aceptando
                         ? null
                         : asignada
-                            ? () => _entrar(data)
-                            : _aceptar,
+                        ? () => _entrar(data)
+                        : _aceptar,
                   ),
                 ),
               ),
@@ -733,11 +766,8 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
     );
   }
 
-  Widget _divider() => Divider(
-        color: Colors.white.withOpacity(0.07),
-        height: 1,
-        thickness: 1,
-      );
+  Widget _divider() =>
+      Divider(color: Colors.white.withOpacity(0.07), height: 1, thickness: 1);
 
   Widget _infoRow({
     required IconData icon,
@@ -809,8 +839,8 @@ class _BotonAceptar extends StatelessWidget {
     final label = asignada
         ? 'Entrar a videollamada'
         : esDomicilio
-            ? 'Aceptar y salir al domicilio'
-            : 'Aceptar teleconsulta';
+        ? 'Aceptar y salir al domicilio'
+        : 'Aceptar teleconsulta';
 
     final icon = asignada
         ? PhosphorIconsFill.videoCamera
@@ -819,8 +849,8 @@ class _BotonAceptar extends StatelessWidget {
     final List<Color> gradientColors = asignada
         ? [const Color(0xFF818CF8), const Color(0xFF6366F1)]
         : esDomicilio
-            ? [ProPalette.primary, const Color(0xFF0EA5E9)]
-            : [const Color(0xFF818CF8), ProPalette.primary];
+        ? [ProPalette.primary, const Color(0xFF0EA5E9)]
+        : [const Color(0xFF818CF8), ProPalette.primary];
 
     return Material(
       color: Colors.transparent,
