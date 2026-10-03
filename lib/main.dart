@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'services/active_consultation_service.dart';
 import 'services/background_service.dart';
 import 'services/consulta_navigation.dart';
+import 'services/live_activity_service.dart';
 import 'utils/local_notifications.dart';
 
 import 'package:docya_pro/theme/docya_theme.dart';
@@ -127,6 +128,7 @@ Future<void> recuperarConsultaActivaGlobalPro() async {
   final medicoId = prefs.getString('medico_id') ?? '';
   if (medicoId.isEmpty) return;
   await ActiveConsultationService.instance.refrescar(medicoId);
+  await LiveActivityService.reconcileForPhysician(medicoId);
 }
 
 Future<void> reingresarConsultaActivaPro(ActiveConsultationInfo info) async {

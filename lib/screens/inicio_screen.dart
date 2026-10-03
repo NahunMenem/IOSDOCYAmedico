@@ -119,6 +119,7 @@ class _InicioScreenState extends State<InicioScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _restaurarConsultaActivaSiExiste();
+      _checkNotificationPermission();
       _checkLocationPermission();
       _actualizarUbicacionSilenciosa();
       _cargarConsultaDomicilioMapa();

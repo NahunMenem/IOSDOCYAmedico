@@ -39,6 +39,10 @@ import GoogleMaps   // 👈
 
     // 🔗 Plugins Flutter
     GeneratedPluginRegistrant.register(with: self)
+    if #available(iOS 16.1, *),
+       let controller = window?.rootViewController as? FlutterViewController {
+      DocYaLiveActivityManager.shared.configure(with: controller)
+    }
     application.setMinimumBackgroundFetchInterval(UIApplication.backgroundFetchIntervalMinimum)
 
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)

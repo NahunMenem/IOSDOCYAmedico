@@ -18,6 +18,7 @@ import 'medicacion_plan_screen.dart';
 import 'orden_desde_consulta_screen.dart';
 import 'home_menu.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../services/live_activity_service.dart';
 
 class UbicacionMedicoManager {
   final int medicoId;
@@ -86,7 +87,7 @@ class UbicacionMedicoManager {
 StreamSubscription<Position>? _posSub;
 
 class MedicoEnCasaScreen extends StatefulWidget {
-  final VoidCallback? onFinalizar;
+  final FutureOr<void> Function()? onFinalizar;
   final int consultaId;
   final int medicoId;
   final String pacienteUuid;
@@ -508,7 +509,8 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
     );
 
     if (!mounted) return;
-    widget.onFinalizar?.call();
+    await widget.onFinalizar?.call();
+    if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(
         builder: (_) => HomeMenu(
@@ -531,6 +533,10 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
 
       if (resp.statusCode == 200 && mounted) {
         _ubicacionManager?.stop();
+        await LiveActivityService.endConsultation(
+          consultationId: widget.consultaId.toString(),
+          status: 'Consulta finalizada',
+        );
 
         final prefs = await SharedPreferences.getInstance();
         await prefs.remove("consulta_activa_id");
@@ -925,7 +931,10 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
                                       text: 'WhatsApp',
                                       icon: PhosphorIconsRegular.whatsappLogo,
                                       onTap: _hablarPorWhatsApp,
-                                      colors: const [Color(0xFF25D366), Color(0xFF128C7E)],
+                                      colors: const [
+                                        Color(0xFF25D366),
+                                        Color(0xFF128C7E)
+                                      ],
                                     ),
                                   ),
                                   const SizedBox(width: 12),

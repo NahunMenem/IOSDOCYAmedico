@@ -27,6 +27,18 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.327572770521-losn5ls6jvj0fqg8b58sj78fergrmb4h</string>
+			</array>
+		</dict>
+	</array>
+
 	<key>CFBundleShortVersionString</key>
 	<string>$(FLUTTER_BUILD_NAME)</string>
 
@@ -49,6 +61,9 @@
 	<string>AIzaSyBgfqDTSxmIinKcUcDW-KOg9VzGZpNUwBg</string>
 
 	<key>LSRequiresIPhoneOS</key>
+	<true/>
+
+	<key>NSSupportsLiveActivities</key>
 	<true/>
 
 	<!-- PERMITIR HTTP -->

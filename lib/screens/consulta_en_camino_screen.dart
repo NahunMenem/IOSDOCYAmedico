@@ -16,6 +16,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../globals.dart';
 import '../services/ubicacion_medico_manager.dart';
 import '../services/active_consultation_service.dart';
+import '../services/live_activity_service.dart';
 import '../widgets/docya_snackbar.dart';
 import 'MedicoEnCasaScreen.dart' hide UbicacionMedicoManager;
 import 'chat_medico_screen.dart';
@@ -122,11 +123,13 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
   int? _etaMin;
   Timer? _asignacionTimer;
   bool _consultaReasignada = false;
+  bool _liveActivityStarted = false;
 
   @override
   void initState() {
     super.initState();
     _etaMin = widget.tiempoEstimadoMin;
+    _iniciarLiveActivity();
     _prepararMarkers();
 
     _ubicacionManager = UbicacionMedicoManager(
@@ -181,6 +184,10 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
       _consultaReasignada = true;
       _asignacionTimer?.cancel();
       _ubicacionManager?.stop();
+      await LiveActivityService.endConsultation(
+        consultationId: widget.consultaId.toString(),
+        status: 'Consulta reasignada',
+      );
       ActiveConsultationService.instance.limpiar();
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('consulta_activa_id');
@@ -324,12 +331,53 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
       widget.lat,
       widget.lng,
     );
+    _actualizarLiveActivity(distancia);
     if (!_avisoLlegadaMostrado &&
         pos.accuracy <= 100 &&
         distancia <= _distanciaMinimaLlegadaMetros) {
       _avisoLlegadaMostrado = true;
       WidgetsBinding.instance
           .addPostFrameCallback((_) => _mostrarAvisoLlegada());
+    }
+  }
+
+  Future<void> _iniciarLiveActivity() async {
+    try {
+      final activityId = await LiveActivityService.startConsultation(
+        consultationId: widget.consultaId.toString(),
+        patientName: widget.pacienteNombre,
+        patientAge: widget.pacienteEdad ?? 0,
+        consultationType: widget.categoriaConsulta.isNotEmpty
+            ? widget.categoriaConsulta
+            : 'Consulta a domicilio',
+        address: widget.direccion,
+        status: widget.estado == 'aceptada' ? 'Consulta aceptada' : 'En camino',
+        etaMinutes: _etaMin ?? 8,
+      );
+      _liveActivityStarted = activityId != null;
+      if (!_liveActivityStarted) {
+        debugPrint(
+            'Live Activity no iniciada: revisá Ajustes > Face ID y código > Actividades en vivo.');
+      }
+    } catch (error) {
+      debugPrint('Error iniciando Live Activity de consulta: $error');
+    }
+  }
+
+  Future<void> _actualizarLiveActivity(double distanceMeters) async {
+    if (!_liveActivityStarted) return;
+    try {
+      await LiveActivityService.updateConsultation(
+        consultationId: widget.consultaId.toString(),
+        status: distanceMeters <= _distanciaMinimaLlegadaMetros
+            ? 'El médico está llegando'
+            : 'En camino',
+        etaMinutes: _etaMin ?? 8,
+        distanceKilometers: distanceMeters / 1000,
+        progress: (1 - distanceMeters / 10000).clamp(0.0, 1.0),
+      );
+    } catch (error) {
+      debugPrint('Error actualizando Live Activity de consulta: $error');
     }
   }
 
@@ -610,6 +658,13 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
       }
 
       _ubicacionManager?.stop();
+      await LiveActivityService.updateConsultation(
+        consultationId: widget.consultaId.toString(),
+        status: 'En atención',
+        etaMinutes: 0,
+        distanceKilometers: 0,
+        progress: 1,
+      );
 
       if (!mounted) return;
       await Navigator.of(context).pushReplacement(
@@ -635,6 +690,9 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
             lng: widget.lng,
             consultaIniciadaInicial: true,
             onFinalizar: () async {
+              await LiveActivityService.endConsultation(
+                consultationId: widget.consultaId.toString(),
+              );
               final prefs = await SharedPreferences.getInstance();
               await prefs.remove("consulta_activa_id");
             },
