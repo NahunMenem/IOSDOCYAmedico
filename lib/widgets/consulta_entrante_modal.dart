@@ -13,6 +13,7 @@ import 'package:docya_pro/main.dart' show navigatorKey;
 
 import '../globals.dart';
 import '../services/consulta_navigation.dart';
+import '../services/consultation_offer_state.dart';
 import '../widgets/docya_snackbar.dart';
 
 bool _modalConsultaAbierto = false;
@@ -379,6 +380,7 @@ Future<bool?> mostrarConsultaEntrante(
     } catch (_) {}
 
     modalMostrado = true;
+    consultationOffer.value = datosMap;
     final result = await showModalBottomSheet<bool>(
       context: context,
       useRootNavigator: true,
@@ -436,7 +438,7 @@ Future<bool?> mostrarConsultaEntrante(
                 padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxHeight: MediaQuery.of(modalContext).size.height * 0.96,
+                    maxHeight: MediaQuery.of(modalContext).size.height * 0.50,
                   ),
                   child: Container(
                     decoration: BoxDecoration(
@@ -879,16 +881,34 @@ Future<bool?> mostrarConsultaEntrante(
                             ],
                           );
 
-                          return SingleChildScrollView(
-                            child: Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                horizontalPadding,
-                                ultraCompact ? 6 : verticalPadding,
-                                horizontalPadding,
-                                ultraCompact ? 8 : 14,
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: SingleChildScrollView(
+                                  child: Padding(
+                                    padding: EdgeInsets.fromLTRB(
+                                        horizontalPadding,
+                                        verticalPadding,
+                                        horizontalPadding,
+                                        0),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: content.children
+                                          .take(content.children.length - 1)
+                                          .toList(),
+                                    ),
+                                  ),
+                                ),
                               ),
-                              child: content,
-                            ),
+                              Padding(
+                                padding: EdgeInsets.fromLTRB(horizontalPadding,
+                                    8, horizontalPadding, 10),
+                                child: content.children.last,
+                              ),
+                            ],
                           );
                         },
                       ),
@@ -901,6 +921,7 @@ Future<bool?> mostrarConsultaEntrante(
         );
       },
     ).whenComplete(() {
+      consultationOffer.value = null;
       timer?.cancel();
       vibrationTimer?.cancel();
       final player = ringtonePlayer;

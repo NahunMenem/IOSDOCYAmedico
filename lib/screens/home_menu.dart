@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../widgets/docya_snackbar.dart';
 import '../widgets/pro_ui.dart';
 import '../globals.dart';
+import '../services/consultation_offer_state.dart';
 import 'herramientas_screen.dart';
 import 'historial_screen.dart';
 import 'inicio_screen.dart';
@@ -34,6 +35,7 @@ class HomeMenu extends StatefulWidget {
 class _HomeMenuState extends State<HomeMenu> {
   int _selectedIndex = 0;
   int _historialRevision = 0;
+  bool _consultationMapFocused = false;
   String _tipoProfesional = 'medico';
   bool _modalComoFuncionaMostrado = false;
   bool _perfilProfesionalPromptMostrado = false;
@@ -196,7 +198,22 @@ class _HomeMenuState extends State<HomeMenu> {
 
   List<Widget> _screens() {
     return [
-      InicioScreen(userId: widget.userId),
+      InicioScreen(
+        userId: widget.userId,
+        onConsultationFocusChanged: (focused) {
+          if (mounted &&
+              (focused != _consultationMapFocused ||
+                  (focused &&
+                      consultationOffer.value != null &&
+                      _selectedIndex != 0))) {
+            setState(() {
+              _consultationMapFocused = focused;
+              if (focused && consultationOffer.value != null)
+                _selectedIndex = 0;
+            });
+          }
+        },
+      ),
       TeleconsultasPendientesScreen(medicoId: int.parse(widget.userId)),
       HistorialScreen(
         medicoId: int.parse(widget.userId),
@@ -453,106 +470,118 @@ class _HomeMenuState extends State<HomeMenu> {
         index: _selectedIndex,
         children: screens,
       ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
-              decoration: BoxDecoration(
-                color: ProPalette.bgBase.withOpacity(0.88),
+      bottomNavigationBar: _selectedIndex == 0 && _consultationMapFocused
+          ? null
+          : SafeArea(
+              minimum: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+              child: ClipRRect(
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: Colors.white.withOpacity(0.10)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.24),
-                    blurRadius: 18,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 36,
-                    height: 3,
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.14),
-                      borderRadius: BorderRadius.circular(999),
+                      color: ProPalette.bgBase.withOpacity(0.88),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: Colors.white.withOpacity(0.10)),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.24),
+                          blurRadius: 18,
+                          offset: const Offset(0, 10),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 5),
-                  NavigationBarTheme(
-                    data: NavigationBarThemeData(
-                      backgroundColor: Colors.transparent,
-                      indicatorColor: ProPalette.primary.withOpacity(0.16),
-                      height: 58,
-                      labelTextStyle: WidgetStateProperty.resolveWith((states) {
-                        final selected = states.contains(WidgetState.selected);
-                        return GoogleFonts.manrope(
-                          fontSize: 9.5,
-                          fontWeight:
-                              selected ? FontWeight.w800 : FontWeight.w600,
-                          color: selected
-                              ? ProPalette.primary
-                              : ProPalette.textMuted.withOpacity(0.82),
-                        );
-                      }),
-                      iconTheme: WidgetStateProperty.resolveWith((states) {
-                        final selected = states.contains(WidgetState.selected);
-                        return IconThemeData(
-                          color: selected
-                              ? ProPalette.primary
-                              : ProPalette.textMuted.withOpacity(0.72),
-                          size: selected ? 22 : 20,
-                        );
-                      }),
-                    ),
-                    child: NavigationBar(
-                      labelBehavior:
-                          NavigationDestinationLabelBehavior.alwaysShow,
-                      selectedIndex: _selectedIndex,
-                      onDestinationSelected: _onItemTapped,
-                      destinations: const [
-                        NavigationDestination(
-                          icon: Icon(PhosphorIconsRegular.mapTrifold),
-                          selectedIcon: Icon(PhosphorIconsFill.mapTrifold),
-                          label: 'Inicio',
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 3,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.14),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
                         ),
-                        NavigationDestination(
-                          icon: Icon(PhosphorIconsRegular.videoCamera),
-                          selectedIcon: Icon(PhosphorIconsFill.videoCamera),
-                          label: 'Consultas',
-                        ),
-                        NavigationDestination(
-                          icon:
-                              Icon(PhosphorIconsRegular.clockCounterClockwise),
-                          selectedIcon:
-                              Icon(PhosphorIconsFill.clockCounterClockwise),
-                          label: 'Historial',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(PhosphorIconsRegular.firstAidKit),
-                          selectedIcon: Icon(PhosphorIconsFill.firstAidKit),
-                          label: 'Recetario',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(PhosphorIconsRegular.userCircle),
-                          selectedIcon: Icon(PhosphorIconsFill.userCircle),
-                          label: 'Perfil',
+                        const SizedBox(height: 5),
+                        NavigationBarTheme(
+                          data: NavigationBarThemeData(
+                            backgroundColor: Colors.transparent,
+                            indicatorColor:
+                                ProPalette.primary.withOpacity(0.16),
+                            height: 58,
+                            labelTextStyle:
+                                WidgetStateProperty.resolveWith((states) {
+                              final selected =
+                                  states.contains(WidgetState.selected);
+                              return GoogleFonts.manrope(
+                                fontSize: 9.5,
+                                fontWeight: selected
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                color: selected
+                                    ? ProPalette.primary
+                                    : ProPalette.textMuted.withOpacity(0.82),
+                              );
+                            }),
+                            iconTheme:
+                                WidgetStateProperty.resolveWith((states) {
+                              final selected =
+                                  states.contains(WidgetState.selected);
+                              return IconThemeData(
+                                color: selected
+                                    ? ProPalette.primary
+                                    : ProPalette.textMuted.withOpacity(0.72),
+                                size: selected ? 22 : 20,
+                              );
+                            }),
+                          ),
+                          child: NavigationBar(
+                            labelBehavior:
+                                NavigationDestinationLabelBehavior.alwaysShow,
+                            selectedIndex: _selectedIndex,
+                            onDestinationSelected: _onItemTapped,
+                            destinations: const [
+                              NavigationDestination(
+                                icon: Icon(PhosphorIconsRegular.mapTrifold),
+                                selectedIcon:
+                                    Icon(PhosphorIconsFill.mapTrifold),
+                                label: 'Inicio',
+                              ),
+                              NavigationDestination(
+                                icon: Icon(PhosphorIconsRegular.videoCamera),
+                                selectedIcon:
+                                    Icon(PhosphorIconsFill.videoCamera),
+                                label: 'Consultas',
+                              ),
+                              NavigationDestination(
+                                icon: Icon(
+                                    PhosphorIconsRegular.clockCounterClockwise),
+                                selectedIcon: Icon(
+                                    PhosphorIconsFill.clockCounterClockwise),
+                                label: 'Historial',
+                              ),
+                              NavigationDestination(
+                                icon: Icon(PhosphorIconsRegular.firstAidKit),
+                                selectedIcon:
+                                    Icon(PhosphorIconsFill.firstAidKit),
+                                label: 'Recetario',
+                              ),
+                              NavigationDestination(
+                                icon: Icon(PhosphorIconsRegular.userCircle),
+                                selectedIcon:
+                                    Icon(PhosphorIconsFill.userCircle),
+                                label: 'Perfil',
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
-          ),
-        ),
-      ),
     );
   }
 }
