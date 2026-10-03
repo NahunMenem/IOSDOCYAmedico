@@ -18,6 +18,7 @@ class RecetarioPacientePerfil {
   final String? obraSocial;
   final String? plan;
   final String? nroCredencial;
+  final String? pais;
 
   const RecetarioPacientePerfil({
     required this.pacienteUuid,
@@ -32,6 +33,7 @@ class RecetarioPacientePerfil {
     this.obraSocial,
     this.plan,
     this.nroCredencial,
+    this.pais,
   });
 
   Map<String, dynamic> toPayload() {
@@ -47,6 +49,7 @@ class RecetarioPacientePerfil {
       'obra_social': obraSocial,
       'plan': plan,
       'nro_credencial': nroCredencial,
+      'pais': pais,
       'paciente_uuid': pacienteUuid,
     };
   }
@@ -103,6 +106,7 @@ class RecetarioPaciente {
   final String? cuil;
   final String? observaciones;
   final String? pacienteUuid;
+  final String? pais;
 
   const RecetarioPaciente({
     required this.id,
@@ -120,6 +124,7 @@ class RecetarioPaciente {
     this.cuil,
     this.observaciones,
     this.pacienteUuid,
+    this.pais,
   });
 
   String get fullName => [nombre, apellido]
@@ -151,6 +156,7 @@ class RecetarioPaciente {
       cuil: clean(json['cuil']),
       observaciones: clean(json['observaciones']),
       pacienteUuid: clean(json['paciente_uuid']),
+      pais: clean(json['pais']),
     );
   }
 }
@@ -619,6 +625,7 @@ class RecetarioService {
     String? nroCredencial,
     String? cuil,
     String? observaciones,
+    String? pais,
   }) async {
     final token = await _getMedicoToken();
     final response = await http.post(
@@ -638,6 +645,7 @@ class RecetarioService {
         'nro_credencial': nroCredencial,
         'cuil': cuil,
         'observaciones': observaciones,
+        'pais': pais,
       }),
     );
     final body = jsonDecode(response.body) as Map<String, dynamic>;
@@ -665,6 +673,7 @@ class RecetarioService {
       nroCredencial: nroCredencial,
       cuil: cuil,
       observaciones: observaciones,
+      pais: pais,
     );
   }
 
@@ -684,6 +693,7 @@ class RecetarioService {
     String? cuil,
     String? observaciones,
     String? pacienteUuid,
+    String? pais,
   }) async {
     final token = await _getMedicoToken();
     final response = await http.put(
@@ -704,6 +714,7 @@ class RecetarioService {
         'cuil': cuil,
         'observaciones': observaciones,
         'paciente_uuid': pacienteUuid,
+        'pais': pais,
       }),
     );
     final body = jsonDecode(response.body) as Map<String, dynamic>;
@@ -723,6 +734,7 @@ class RecetarioService {
       email: email,
       obraSocial: obraSocial,
       plan: plan,
+      pais: pais,
       nroCredencial: nroCredencial,
       cuil: cuil,
       observaciones: observaciones,
@@ -901,6 +913,9 @@ class RecetarioService {
       nroCredencial: (data['nro_credencial'] ?? '').toString().trim().isEmpty
           ? null
           : data['nro_credencial'].toString().trim(),
+      pais: (data['pais'] ?? '').toString().trim().isEmpty
+          ? null
+          : data['pais'].toString().trim(),
     );
   }
 

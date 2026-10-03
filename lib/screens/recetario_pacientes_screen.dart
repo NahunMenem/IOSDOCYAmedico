@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:country_picker/country_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
@@ -449,6 +450,7 @@ class _PacienteFormSheetState extends State<_PacienteFormSheet> {
   late final TextEditingController _observacionesCtrl;
 
   String _tipoDocumento = 'DNI';
+  String? _pais;
   String _sexo = 'X';
   DateTime? _fechaNacimiento;
   String _fechaNacimientoSinParsear = '';
@@ -477,6 +479,7 @@ class _PacienteFormSheetState extends State<_PacienteFormSheet> {
     );
     _observacionesCtrl = TextEditingController(text: p?.observaciones ?? '');
     _tipoDocumento = p?.tipoDocumento ?? 'DNI';
+    _pais = p?.pais;
     _sexo = p?.sexo ?? 'X';
   }
 
@@ -497,6 +500,16 @@ class _PacienteFormSheetState extends State<_PacienteFormSheet> {
   }
 
   Future<void> _save() async {
+    if (_tipoDocumento.toLowerCase() == 'pasaporte' &&
+        (_pais == null || _pais!.trim().isEmpty)) {
+      DocYaSnackbar.show(
+        context,
+        title: 'País requerido',
+        message: 'Seleccioná el país del paciente para emitir la receta.',
+        type: SnackType.warning,
+      );
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
@@ -506,6 +519,7 @@ class _PacienteFormSheetState extends State<_PacienteFormSheet> {
           nombre: _nombreCtrl.text.trim(),
           apellido: _apellidoCtrl.text.trim(),
           tipoDocumento: _tipoDocumento,
+          pais: _pais?.trim(),
           nroDocumento: _documentoCtrl.text.trim(),
           sexo: _sexo,
           telefono: _telefonoCtrl.text.trim(),
@@ -523,6 +537,7 @@ class _PacienteFormSheetState extends State<_PacienteFormSheet> {
           nombre: _nombreCtrl.text.trim(),
           apellido: _apellidoCtrl.text.trim(),
           tipoDocumento: _tipoDocumento,
+          pais: _pais?.trim(),
           nroDocumento: _documentoCtrl.text.trim(),
           sexo: _sexo,
           telefono: _telefonoCtrl.text.trim(),
@@ -662,8 +677,12 @@ class _PacienteFormSheetState extends State<_PacienteFormSheet> {
                         .map((item) =>
                             DropdownMenuItem(value: item, child: Text(item)))
                         .toList(),
-                    onChanged: (v) =>
-                        setState(() => _tipoDocumento = v ?? 'DNI'),
+                    onChanged: (v) => setState(() {
+                      _tipoDocumento = v ?? 'DNI';
+                      if (_tipoDocumento.toLowerCase() != 'pasaporte') {
+                        _pais = null;
+                      }
+                    }),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -679,6 +698,30 @@ class _PacienteFormSheetState extends State<_PacienteFormSheet> {
                 ),
               ]),
               const SizedBox(height: 12),
+              if (_tipoDocumento.toLowerCase() == 'pasaporte') ...[
+                InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => showCountryPicker(
+                    context: context,
+                    showPhoneCode: false,
+                    onSelect: (country) => setState(() => _pais = country.name),
+                  ),
+                  child: InputDecorator(
+                    decoration: _inp('País del paciente').copyWith(
+                      prefixIcon: Icon(Icons.public_rounded, color: _kTeal),
+                      suffixIcon: Icon(Icons.keyboard_arrow_down_rounded,
+                          color: _kTeal),
+                    ),
+                    child: Text(
+                      _pais?.isNotEmpty == true ? _pais! : 'Seleccionar país',
+                      style: GoogleFonts.manrope(
+                        color: _pais?.isNotEmpty == true ? _kText : t.textMuted,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               TextFormField(
                 controller: _cuilCtrl,
                 style: GoogleFonts.manrope(color: _kText),
