@@ -57,6 +57,7 @@ class _InicioScreenState extends State<InicioScreen>
   Timer? _timerConsultasMapa;
   bool _cargandoConsultaMapa = false;
   Map<String, dynamic>? _consultaDomicilioMapa;
+  List<Map<String, dynamic>> _consultasDomicilioMapa = [];
   bool _mostrandoConsultaMapa = false;
   bool _mapReady = false;
   LatLng? _ubicacionActualMapa;
@@ -186,12 +187,21 @@ class _InicioScreenState extends State<InicioScreen>
         final lng = double.tryParse((item['lng'] ?? '').toString());
         return lat != null && lng != null && lat != 0 && lng != 0;
       }).toList();
-      final siguiente =
-          consultationOffer.value ?? (items.isEmpty ? null : items.first);
       final idAnterior = _consultaDomicilioMapa?['id']?.toString();
+      final offer = consultationOffer.value;
+      if (offer != null &&
+          !items
+              .any((item) => item['id'].toString() == offer['id'].toString())) {
+        items.insert(0, offer);
+      }
+      final selectedIndex =
+          items.indexWhere((item) => item['id'].toString() == idAnterior);
+      final siguiente = offer ??
+          (items.isEmpty ? null : items[selectedIndex < 0 ? 0 : selectedIndex]);
       final idNuevo = siguiente?['id']?.toString();
       if (!mounted) return;
       setState(() {
+        _consultasDomicilioMapa = items;
         _consultaDomicilioMapa = siguiente;
         if (idNuevo != null && idNuevo != idAnterior) {
           _mostrandoConsultaMapa = true;
@@ -235,6 +245,10 @@ class _InicioScreenState extends State<InicioScreen>
     final lng = double.tryParse(offer['lng']?.toString() ?? '');
     if (lat == null || lng == null || lat == 0 || lng == 0) return;
     setState(() {
+      if (!_consultasDomicilioMapa
+          .any((item) => item['id'].toString() == offer['id'].toString())) {
+        _consultasDomicilioMapa = [..._consultasDomicilioMapa, offer];
+      }
       _consultaDomicilioMapa = offer;
       _mostrandoConsultaMapa = true;
       _rutaConsulta = [];
@@ -889,7 +903,38 @@ class _InicioScreenState extends State<InicioScreen>
       ),
       child: Row(
         children: [
-          const Icon(Icons.bolt_rounded, color: Color(0xFF25D7C8), size: 20),
+          if (_consultasDomicilioMapa.length > 1)
+            PopupMenuButton<String>(
+              tooltip: 'Elegir consulta a domicilio',
+              icon: const Icon(Icons.list_alt, color: Color(0xFF25D7C8)),
+              onSelected: (id) {
+                final selected = _consultasDomicilioMapa
+                    .firstWhere((item) => item['id'].toString() == id);
+                setState(() {
+                  _consultaDomicilioMapa = selected;
+                  _consultaMarkerDocya = null;
+                  _rutaConsulta = [];
+                });
+                _prepararMarcadorConsulta(consulta: selected);
+                _cargarRutaConsulta();
+                _enfocarConsultaEnMapa(selected);
+              },
+              itemBuilder: (_) => _consultasDomicilioMapa.map((item) {
+                final minor =
+                    (item['paciente_menor_nombre'] ?? '').toString().trim();
+                final name = minor.isNotEmpty
+                    ? minor
+                    : (item['paciente_nombre'] ?? 'Paciente').toString();
+                return CheckedPopupMenuItem<String>(
+                  value: item['id'].toString(),
+                  checked: item['id'].toString() == consulta['id'].toString(),
+                  child:
+                      Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                );
+              }).toList(),
+            )
+          else
+            const Icon(Icons.bolt_rounded, color: Color(0xFF25D7C8), size: 20),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
@@ -908,7 +953,9 @@ class _InicioScreenState extends State<InicioScreen>
                   ),
                 ),
                 Text(
-                  'Consulta a domicilio · Zona aproximada',
+                  _consultasDomicilioMapa.length > 1
+                      ? '${_consultasDomicilioMapa.length} consultas · Zona aproximada'
+                      : 'Consulta a domicilio · Zona aproximada',
                   style: const TextStyle(color: Colors.white70, fontSize: 11),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -964,7 +1011,7 @@ class _InicioScreenState extends State<InicioScreen>
                 top: consultaEnMapa ? 130 : 250,
                 bottom: consultationOffer.value != null
                     ? MediaQuery.of(context).size.height * 0.50 + 20
-                    : (consultaEnMapa ? 120 : 200)),
+                    : (consultaEnMapa ? 220 : 200)),
             polylines: {
               if (destino != null && _ubicacionActualMapa != null)
                 Polyline(
@@ -1105,7 +1152,7 @@ class _InicioScreenState extends State<InicioScreen>
             ),
           if (_mostrandoConsultaMapa && _consultaDomicilioMapa != null)
             Positioned(
-              bottom: MediaQuery.of(context).padding.bottom + 20,
+              bottom: MediaQuery.of(context).padding.bottom + 100,
               left: 20,
               right: 20,
               child: _buildConsultaMapaCard(_consultaDomicilioMapa!),
