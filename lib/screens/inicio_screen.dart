@@ -22,6 +22,8 @@ import '../globals.dart';
 import '../widgets/active_consultation_home_card.dart';
 import '../widgets/docya_snackbar.dart';
 import '../widgets/recordatorio_elementos_medico.dart';
+import '../widgets/consultation_map_marker.dart';
+import 'teleconsulta_detalle_screen.dart';
 
 class InicioScreen extends StatefulWidget {
   final String userId;
@@ -49,6 +51,17 @@ class _InicioScreenState extends State<InicioScreen>
   int totalConsultas = 0;
   int totalGanancias = 0;
   Timer? _timerUbicacion;
+  Timer? _timerConsultasMapa;
+  bool _cargandoConsultasMapa = false;
+  bool _cargandoTeleconsultasMapa = false;
+  bool _enfocarTeleconsultasDespuesDeDomicilio = false;
+  bool _mapReady = false;
+  Map<String, dynamic>? _consultaDomicilioMapa;
+  List<Map<String, dynamic>> _teleconsultasMapa = [];
+  Map<String, dynamic>? _teleconsultaSeleccionada;
+  final Map<String, BitmapDescriptor> _marcadoresMapa = {};
+  final Map<String, Map<String, dynamic>> _detalleTeleconsultas = {};
+  bool _mostrarConsultaMapa = false;
 
   late AnimationController _pulseController;
 
@@ -75,6 +88,11 @@ class _InicioScreenState extends State<InicioScreen>
 
     _cargarDisponibilidad();
     _cargarStats();
+    _cargarConsultasMapa();
+    _timerConsultasMapa = Timer.periodic(
+      const Duration(seconds: 12),
+      (_) => _cargarConsultasMapa(),
+    );
     _escucharEventosBackground();
     _mostrarRecordatorioSiCorresponde();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -100,6 +118,7 @@ class _InicioScreenState extends State<InicioScreen>
     _pulseController.dispose();
     _detenerServicioBackground();
     _timerUbicacion?.cancel();
+    _timerConsultasMapa?.cancel();
     super.dispose();
   }
 
@@ -107,6 +126,7 @@ class _InicioScreenState extends State<InicioScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _restaurarConsultaActivaSiExiste();
+      _cargarConsultasMapa();
       _checkLocationPermission();
       _actualizarUbicacionSilenciosa();
     }
@@ -136,6 +156,200 @@ class _InicioScreenState extends State<InicioScreen>
       // queda vetada sin posibilidad de reintento.
       _cargarStats();
       _restaurarConsultaActivaSiExiste();
+      _cargarConsultasMapa();
+    });
+  }
+
+  Future<void> _cargarConsultasMapa() async {
+    if (_cargandoConsultasMapa) return;
+    _cargandoConsultasMapa = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('auth_token_medico') ?? '';
+      final tipo = (prefs.getString('medico_tipo') ?? 'medico').toLowerCase();
+      if (tipo != 'enfermero') unawaited(_cargarTeleconsultasMapa(token));
+
+      final response = await http.get(
+        Uri.parse('$API_URL/consultas/disponibles/${widget.userId}'),
+        headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 8));
+      if (response.statusCode != 200 || !mounted) return;
+      final domicilios = (jsonDecode(response.body) as List<dynamic>)
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .where(_tieneCoordenadas)
+          .toList();
+      final anterior = _consultaDomicilioMapa?['id']?.toString();
+      final seleccionado = domicilios.firstWhere(
+        (item) => item['id'].toString() == anterior,
+        orElse: () =>
+            domicilios.isEmpty ? <String, dynamic>{} : domicilios.first,
+      );
+      final domicilio = seleccionado.isEmpty ? null : seleccionado;
+      final cambioDomicilio = domicilio?['id']?.toString() != anterior;
+      setState(() {
+        _consultaDomicilioMapa = domicilio;
+        if (domicilio != null && cambioDomicilio) {
+          _mostrarConsultaMapa = true;
+        }
+        if (domicilio == null) {
+          _mostrarConsultaMapa = _teleconsultasMapa.isNotEmpty;
+        }
+      });
+      if (domicilio != null) {
+        final id = domicilio['id'].toString();
+        if (!_marcadoresMapa.containsKey('dom_$id')) {
+          _marcadoresMapa['dom_$id'] = await buildConsultationMapMarker(
+            label: 'Paciente',
+            photoUrl: domicilio['paciente_foto_perfil']?.toString(),
+          );
+          if (mounted) setState(() {});
+        }
+        if (cambioDomicilio) {
+          _enfocarEnMapa([_posicion(domicilio)!], singlePointZoom: 12.5);
+        }
+      } else if (_teleconsultasMapa.isNotEmpty &&
+          (_enfocarTeleconsultasDespuesDeDomicilio || anterior != null)) {
+        _enfocarTeleconsultasDespuesDeDomicilio = false;
+        _enfocarTeleconsultasEnMapa();
+      }
+    } catch (_) {
+      // El mapa principal permanece disponible ante errores de red.
+    } finally {
+      _cargandoConsultasMapa = false;
+    }
+  }
+
+  bool _tieneCoordenadas(Map<String, dynamic> consulta) =>
+      _posicion(consulta) != null;
+
+  LatLng? _posicion(Map<String, dynamic> consulta) {
+    final lat = double.tryParse(consulta['lat']?.toString() ?? '');
+    final lng = double.tryParse(consulta['lng']?.toString() ?? '');
+    if (lat == null || lng == null || (lat == 0 && lng == 0)) return null;
+    final factor = consulta['canal_atencion'] == 'teleconsulta' ? 100 : 1000;
+    return LatLng(
+        (lat * factor).round() / factor, (lng * factor).round() / factor);
+  }
+
+  Future<void> _cargarTeleconsultasMapa(String token) async {
+    if (_cargandoTeleconsultasMapa) return;
+    _cargandoTeleconsultasMapa = true;
+    try {
+      final response = await http.get(
+        Uri.parse('$API_URL/teleconsultas/pendientes'),
+        headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 8));
+      if (response.statusCode != 200 || !mounted) return;
+      final consultas = (jsonDecode(response.body) as List<dynamic>)
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .map((item) => {...item, 'canal_atencion': 'teleconsulta'})
+          .toList();
+      final idsNuevos = consultas.map((item) => item['id'].toString()).toSet();
+      final idsPrevios =
+          _teleconsultasMapa.map((item) => item['id'].toString()).toSet();
+      final cambio = idsNuevos.length != idsPrevios.length ||
+          !idsPrevios.containsAll(idsNuevos);
+      await Future.wait(consultas.map((consulta) async {
+        final id = consulta['id'].toString();
+        consulta.addAll(_detalleTeleconsultas[id] ?? const {});
+        if (!_tieneCoordenadas(consulta)) {
+          try {
+            final detalle = await http.get(
+              Uri.parse('$API_URL/consultas/$id'),
+              headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
+            ).timeout(const Duration(seconds: 8));
+            if (detalle.statusCode == 200) {
+              final data =
+                  Map<String, dynamic>.from(jsonDecode(detalle.body) as Map);
+              _detalleTeleconsultas[id] = data;
+              consulta.addAll(data);
+              consulta['canal_atencion'] = 'teleconsulta';
+            }
+          } catch (_) {}
+        }
+        if (_tieneCoordenadas(consulta) &&
+            !_marcadoresMapa.containsKey('tele_$id')) {
+          _marcadoresMapa['tele_$id'] = await buildConsultationMapMarker(
+            label: 'Paciente',
+            photoUrl: consulta['paciente_foto_perfil']?.toString(),
+            teleconsulta: true,
+          );
+        }
+      }));
+      if (!mounted) return;
+      setState(() {
+        _teleconsultasMapa = consultas;
+        _teleconsultaSeleccionada = consultas.isEmpty
+            ? null
+            : consultas.firstWhere(
+                (item) =>
+                    item['id'].toString() ==
+                    _teleconsultaSeleccionada?['id']?.toString(),
+                orElse: () => consultas.first,
+              );
+        _detalleTeleconsultas.removeWhere((id, _) => !idsNuevos.contains(id));
+        _marcadoresMapa.removeWhere((id, _) =>
+            id.startsWith('tele_') && !idsNuevos.contains(id.substring(5)));
+        if (_consultaDomicilioMapa == null && consultas.isNotEmpty) {
+          _mostrarConsultaMapa = true;
+        } else if (_consultaDomicilioMapa == null && consultas.isEmpty) {
+          _mostrarConsultaMapa = false;
+        }
+      });
+      if (_consultaDomicilioMapa == null && cambio && consultas.isNotEmpty) {
+        if (_cargandoConsultasMapa) {
+          _enfocarTeleconsultasDespuesDeDomicilio = true;
+        } else {
+          _enfocarTeleconsultasEnMapa();
+        }
+      }
+    } catch (_) {
+      // Una falla de teleconsultas no bloquea el mapa ni las consultas a domicilio.
+    } finally {
+      _cargandoTeleconsultasMapa = false;
+    }
+  }
+
+  Future<void> _enfocarTeleconsultasEnMapa() async {
+    if (!_mapReady || _consultaDomicilioMapa != null) return;
+    final points =
+        _teleconsultasMapa.map(_posicion).whereType<LatLng>().toList();
+    await _enfocarEnMapa(points);
+  }
+
+  Future<void> _enfocarEnMapa(List<LatLng> points,
+      {double singlePointZoom = 8.5}) async {
+    if (!_mapReady || points.isEmpty) return;
+    if (points.length == 1 || points.every((point) => point == points.first)) {
+      await _mapController.animateCamera(
+          CameraUpdate.newLatLngZoom(points.first, singlePointZoom));
+      return;
+    }
+    await _mapController.animateCamera(CameraUpdate.newLatLngBounds(
+      LatLngBounds(
+        southwest: LatLng(
+          points.map((p) => p.latitude).reduce((a, b) => a < b ? a : b),
+          points.map((p) => p.longitude).reduce((a, b) => a < b ? a : b),
+        ),
+        northeast: LatLng(
+          points.map((p) => p.latitude).reduce((a, b) => a > b ? a : b),
+          points.map((p) => p.longitude).reduce((a, b) => a > b ? a : b),
+        ),
+      ),
+      70,
+    ));
+  }
+
+  void _abrirConsultaMapa(Map<String, dynamic> consulta) {
+    Navigator.of(context)
+        .push(MaterialPageRoute(
+      builder: (_) => TeleconsultaDetalleScreen(
+        consulta: consulta,
+        medicoId: int.tryParse(widget.userId) ?? 0,
+      ),
+    ))
+        .then((_) {
+      if (mounted) _cargarConsultasMapa();
     });
   }
 
@@ -157,7 +371,8 @@ class _InicioScreenState extends State<InicioScreen>
       await ActiveConsultationService.instance.refrescar(medicoId);
       final info = ActiveConsultationService.instance.current;
       if (info == null) {
-        debugPrint("🔎 InicioScreen: sin consulta activa para medico=$medicoId");
+        debugPrint(
+            "🔎 InicioScreen: sin consulta activa para medico=$medicoId");
         return;
       }
 
@@ -192,11 +407,13 @@ class _InicioScreenState extends State<InicioScreen>
 
       if (pos.latitude == 0 || pos.longitude == 0) return;
 
-      await http.post(
-        Uri.parse("$API_URL/medico/${widget.userId}/ubicacion"),
-        headers: {"Content-Type": "application/json"},
-        body: jsonEncode({"lat": pos.latitude, "lng": pos.longitude}),
-      ).timeout(const Duration(seconds: 6));
+      await http
+          .post(
+            Uri.parse("$API_URL/medico/${widget.userId}/ubicacion"),
+            headers: {"Content-Type": "application/json"},
+            body: jsonEncode({"lat": pos.latitude, "lng": pos.longitude}),
+          )
+          .timeout(const Duration(seconds: 6));
 
       debugPrint("📍 Ubicación silenciosa actualizada al abrir app");
     } catch (_) {
@@ -241,7 +458,8 @@ class _InicioScreenState extends State<InicioScreen>
         DocYaSnackbar.show(
           context,
           title: "Permiso en segundo plano",
-          message: "En iPhone seleccioná 'Siempre' para recibir consultas con la app bloqueada.",
+          message:
+              "En iPhone seleccioná 'Siempre' para recibir consultas con la app bloqueada.",
           type: SnackType.warning,
         );
       }
@@ -368,7 +586,8 @@ class _InicioScreenState extends State<InicioScreen>
               final gananciasBrutas = (data["ganancias"] ?? 0) as num;
               final profesionalPorcentaje =
                   ((data["profesional_porcentaje"] ?? 80) as num) / 100;
-              totalGanancias = (gananciasBrutas * profesionalPorcentaje).round();
+              totalGanancias =
+                  (gananciasBrutas * profesionalPorcentaje).round();
             }
           });
         }
@@ -602,7 +821,93 @@ class _InicioScreenState extends State<InicioScreen>
   // --------------------------------------------------------
   void _onMapCreated(GoogleMapController controller) {
     _mapController = controller;
+    _mapReady = true;
     _mapController.setMapStyle(_mapStyle);
+    if (_consultaDomicilioMapa != null) {
+      _enfocarEnMapa([_posicion(_consultaDomicilioMapa!)!],
+          singlePointZoom: 12.5);
+    } else {
+      _enfocarTeleconsultasEnMapa();
+    }
+  }
+
+  String _zonaConsulta(Map<String, dynamic> consulta) {
+    final localidad = (consulta['localidad'] ?? '').toString().trim();
+    final provincia = (consulta['provincia'] ?? '').toString().trim();
+    if (localidad.isNotEmpty && provincia.isNotEmpty)
+      return '$localidad, $provincia';
+    if (localidad.isNotEmpty) return localidad;
+    if (provincia.isNotEmpty) return provincia;
+    return 'Zona aproximada';
+  }
+
+  Widget _buildConsultaEntrante(Map<String, dynamic> consulta,
+      {bool teleconsulta = false}) {
+    final azul = teleconsulta;
+    final color = azul ? const Color(0xFF4B9EFF) : const Color(0xFF25D7C8);
+    final nombre =
+        (consulta['paciente_menor_nombre'] ?? '').toString().trim().isNotEmpty
+            ? consulta['paciente_menor_nombre'].toString()
+            : (consulta['paciente_nombre'] ?? 'Paciente').toString();
+    final detalles = <String>[
+      '${azul ? 'Teleconsulta' : 'Consulta a domicilio'} · ${_zonaConsulta(consulta)}',
+    ];
+    if (!azul && consulta['distancia_km'] != null) {
+      detalles.add('${consulta['distancia_km']} km');
+    }
+    if (!azul && consulta['tiempo_estimado_min'] != null) {
+      detalles.add('${consulta['tiempo_estimado_min']} min');
+    }
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: const Color(0xFF102730).withOpacity(0.97),
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: color.withOpacity(0.65)),
+        boxShadow: const [
+          BoxShadow(
+              color: Color(0x55000000), blurRadius: 16, offset: Offset(0, 6))
+        ],
+      ),
+      child: Row(children: [
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+              color: color.withOpacity(0.16), shape: BoxShape.circle),
+          child: Icon(azul ? Icons.videocam_rounded : Icons.home_rounded,
+              color: color),
+        ),
+        const SizedBox(width: 11),
+        Expanded(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+              Text(nombre,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.manrope(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800)),
+              Text(detalles.join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      color: azul ? const Color(0xFF9FCBFF) : Colors.white70,
+                      fontSize: 11)),
+            ])),
+        TextButton(
+          onPressed: () => _abrirConsultaMapa(consulta),
+          style: TextButton.styleFrom(
+              foregroundColor: color,
+              padding: const EdgeInsets.symmetric(horizontal: 8)),
+          child: const Text('Ver consulta'),
+        ),
+      ]),
+    );
   }
 
   // --------------------------------------------------------
@@ -611,6 +916,8 @@ class _InicioScreenState extends State<InicioScreen>
   @override
   Widget build(BuildContext context) {
     final statsBottomSpacing = 56 + MediaQuery.of(context).padding.bottom;
+    final hayDomicilio = _consultaDomicilioMapa != null;
+    final hayConsulta = hayDomicilio || _teleconsultasMapa.isNotEmpty;
 
     return WillPopScope(
       onWillPop: () async => !disponible,
@@ -623,6 +930,38 @@ class _InicioScreenState extends State<InicioScreen>
             myLocationEnabled: true,
             myLocationButtonEnabled: false,
             zoomControlsEnabled: false,
+            markers: {
+              if (_consultaDomicilioMapa != null)
+                Marker(
+                  markerId: MarkerId('dom_${_consultaDomicilioMapa!['id']}'),
+                  position: _posicion(_consultaDomicilioMapa!)!,
+                  icon:
+                      _marcadoresMapa['dom_${_consultaDomicilioMapa!['id']}'] ??
+                          BitmapDescriptor.defaultMarkerWithHue(
+                              BitmapDescriptor.hueGreen),
+                  infoWindow: const InfoWindow(title: 'Consulta a domicilio'),
+                  onTap: () => setState(() => _mostrarConsultaMapa = true),
+                ),
+              if (!hayDomicilio)
+                for (final consulta in _teleconsultasMapa)
+                  if (_tieneCoordenadas(consulta))
+                    Marker(
+                      markerId: MarkerId('tele_${consulta['id']}'),
+                      position: _posicion(consulta)!,
+                      icon: _marcadoresMapa['tele_${consulta['id']}'] ??
+                          BitmapDescriptor.defaultMarkerWithHue(
+                              BitmapDescriptor.hueAzure),
+                      infoWindow: InfoWindow(
+                        title: (consulta['paciente_nombre'] ?? 'Paciente')
+                            .toString(),
+                        snippet: 'Teleconsulta · ${_zonaConsulta(consulta)}',
+                      ),
+                      onTap: () => setState(() {
+                        _teleconsultaSeleccionada = consulta;
+                        _mostrarConsultaMapa = true;
+                      }),
+                    ),
+            },
           ),
 
           // Logo
@@ -638,7 +977,7 @@ class _InicioScreenState extends State<InicioScreen>
             ),
           ),
 
-          if (disponible)
+          if (disponible && !hayConsulta)
             Positioned(
               top: 190,
               left: 0,
@@ -665,7 +1004,7 @@ class _InicioScreenState extends State<InicioScreen>
                 ),
               ),
             ),
-          if (disponible)
+          if (disponible && !hayConsulta)
             Positioned.fill(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -680,40 +1019,85 @@ class _InicioScreenState extends State<InicioScreen>
                 child: Container(color: Colors.transparent),
               ),
             ),
-          Positioned(
-            top: 100,
-            left: 20,
-            right: 20,
-            child: Column(
-              children: [
-                ActiveConsultationHomeCard(
-                  onReingresar: (info) async {
-                    final prefs = await SharedPreferences.getInstance();
-                    final medicoId = prefs.getString("medico_id") ?? widget.userId;
-                    if (!mounted) return;
-                    Navigator.of(context).push(
-                      buildActiveConsultationRoute(info, medicoId: medicoId),
-                    );
-                  },
-                ),
-                _buildCardDisponibilidad(),
-                if (_notifChecked && !_notifGranted) ...[
-                  const SizedBox(height: 10),
-                  _buildNotifBanner(),
+          if (!hayConsulta)
+            Positioned(
+              top: 100,
+              left: 20,
+              right: 20,
+              child: Column(
+                children: [
+                  ActiveConsultationHomeCard(
+                    onReingresar: (info) async {
+                      final prefs = await SharedPreferences.getInstance();
+                      final medicoId =
+                          prefs.getString("medico_id") ?? widget.userId;
+                      if (!mounted) return;
+                      Navigator.of(context).push(
+                        buildActiveConsultationRoute(info, medicoId: medicoId),
+                      );
+                    },
+                  ),
+                  _buildCardDisponibilidad(),
+                  if (_notifChecked && !_notifGranted) ...[
+                    const SizedBox(height: 10),
+                    _buildNotifBanner(),
+                  ],
+                  if (_locationChecked && !_locationGranted) ...[
+                    const SizedBox(height: 10),
+                    _buildLocationBanner(),
+                  ],
                 ],
-                if (_locationChecked && !_locationGranted) ...[
-                  const SizedBox(height: 10),
-                  _buildLocationBanner(),
-                ],
-              ],
+              ),
             ),
-          ),
-          Positioned(
-            bottom: statsBottomSpacing,
-            left: 20,
-            right: 20,
-            child: _buildStatsInferiores(),
-          ),
+          if (!hayConsulta)
+            Positioned(
+              bottom: statsBottomSpacing,
+              left: 20,
+              right: 20,
+              child: _buildStatsInferiores(),
+            ),
+          if (_mostrarConsultaMapa && _consultaDomicilioMapa != null)
+            Positioned(
+              bottom: MediaQuery.of(context).padding.bottom + 96,
+              left: 18,
+              right: 18,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                _buildConsultaEntrante(_consultaDomicilioMapa!),
+                if (_teleconsultasMapa.isNotEmpty)
+                  _buildConsultaEntrante(_teleconsultasMapa.first,
+                      teleconsulta: true),
+                if (_teleconsultasMapa.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      '+ ${_teleconsultasMapa.length - 1} teleconsultas disponibles',
+                      style: const TextStyle(
+                          color: Color(0xFF9FCBFF), fontSize: 11),
+                    ),
+                  ),
+              ]),
+            ),
+          if (_mostrarConsultaMapa &&
+              !hayDomicilio &&
+              _teleconsultaSeleccionada != null)
+            Positioned(
+              bottom: MediaQuery.of(context).padding.bottom + 96,
+              left: 18,
+              right: 18,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                _buildConsultaEntrante(_teleconsultaSeleccionada!,
+                    teleconsulta: true),
+                if (_teleconsultasMapa.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      '${_teleconsultasMapa.length} teleconsultas disponibles',
+                      style: const TextStyle(
+                          color: Color(0xFF9FCBFF), fontSize: 11),
+                    ),
+                  ),
+              ]),
+            ),
           if (mostrarRecordatorio)
             RecordatorioElementosMedico(
               onClose: () => setState(() => mostrarRecordatorio = false),
