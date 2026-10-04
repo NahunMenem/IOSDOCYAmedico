@@ -273,8 +273,6 @@ class _InicioScreenState extends State<InicioScreen>
           _teleconsultasMapa.map((item) => item['id'].toString()).toSet();
       final nextIds =
           teleconsultas.map((item) => item['id'].toString()).toSet();
-      final changed = previousIds.length != nextIds.length ||
-          !previousIds.containsAll(nextIds);
       await Future.wait(teleconsultas.map((teleconsulta) async {
         final id = teleconsulta['id']?.toString();
         if (id == null || id.isEmpty) return;
@@ -311,6 +309,20 @@ class _InicioScreenState extends State<InicioScreen>
           );
         }
       }));
+      final consultasAnterioresPorId = {
+        for (final consulta in _teleconsultasMapa)
+          consulta['id'].toString(): consulta,
+      };
+      final ubicacionesCambiaron = teleconsultas.any((teleconsulta) {
+        final anterior =
+            consultasAnterioresPorId[teleconsulta['id'].toString()];
+        return anterior == null ||
+            _posicionTeleconsulta(anterior) !=
+                _posicionTeleconsulta(teleconsulta);
+      });
+      final changed = previousIds.length != nextIds.length ||
+          !previousIds.containsAll(nextIds) ||
+          ubicacionesCambiaron;
       if (!mounted) return;
       setState(() {
         _teleconsultaDetalles.removeWhere((id, _) => !nextIds.contains(id));
