@@ -84,9 +84,10 @@ class ActiveConsultationInfo {
       lng: (json['lng'] as num?)?.toDouble() ?? 0,
       pacienteUuid: (json['paciente_uuid'] ?? '').toString(),
       pacienteNombre: (json['paciente_nombre'] ?? 'Paciente').toString(),
-      pacienteFotoPerfil: (json['paciente_foto_perfil'] ?? '').toString().trim().isEmpty
-          ? null
-          : json['paciente_foto_perfil'].toString(),
+      pacienteFotoPerfil:
+          (json['paciente_foto_perfil'] ?? '').toString().trim().isEmpty
+              ? null
+              : json['paciente_foto_perfil'].toString(),
       solicitanteNombre: (json['solicitante_nombre'] ?? '').toString(),
       pacienteEdad: int.tryParse(json['paciente_edad']?.toString() ?? ''),
       pacienteTelefono: (json['paciente_telefono'] ?? '').toString(),
@@ -131,6 +132,46 @@ class ActiveConsultationService extends ChangeNotifier {
   Future<void>? _refreshFuture;
   Timer? _pollTimer;
   String? _medicoId;
+  bool _reservandoAceptacion = false;
+
+  /// Verifica en el servidor que el profesional no tenga otra consulta activa
+  /// y reserva el flujo de aceptación para evitar dobles toques simultáneos.
+  /// Si el estado no se puede comprobar, falla cerrado para no aceptar a ciegas.
+  Future<bool> reservarAceptacion(String medicoId) async {
+    if (_reservandoAceptacion || medicoId.isEmpty) return false;
+    _reservandoAceptacion = true;
+    try {
+      final res = await http
+          .get(Uri.parse('$API_URL/medicos/$medicoId/consulta_en_curso'))
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) {
+        _reservandoAceptacion = false;
+        return false;
+      }
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      if (data['activa'] == true) {
+        _current = ActiveConsultationInfo.fromJson(data);
+        _medicoId = medicoId;
+        _asegurarPolling();
+        notifyListeners();
+        _reservandoAceptacion = false;
+        return false;
+      }
+
+      _current = null;
+      _medicoId = medicoId;
+      _detenerPolling();
+      notifyListeners();
+      return true;
+    } catch (_) {
+      _reservandoAceptacion = false;
+      return false;
+    }
+  }
+
+  void liberarReservaAceptacion() {
+    _reservandoAceptacion = false;
+  }
 
   Future<void> refrescar(String medicoId) async {
     if (medicoId.isEmpty) return;

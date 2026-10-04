@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../globals.dart';
+import '../services/active_consultation_service.dart';
 import '../services/consulta_navigation.dart';
 import '../services/expired_session_handler.dart';
 import '../widgets/docya_snackbar.dart';
@@ -90,8 +91,8 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
     final foto = _esOtraPersona(data)
         ? ''
         : (data['paciente_foto_perfil'] ?? data['foto_perfil'] ?? '')
-              .toString()
-              .trim();
+            .toString()
+            .trim();
 
     return Container(
       width: 52,
@@ -135,8 +136,8 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
       );
       final conservarDistanciaLista =
           (distanciaRemota == null || distanciaRemota <= 0) &&
-          distanciaLista != null &&
-          distanciaLista > 0;
+              distanciaLista != null &&
+              distanciaLista > 0;
       setState(
         () => _detalle = {
           ...widget.consulta,
@@ -187,9 +188,8 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
           // Si la consulta ya tiene un importe asignado, se respeta ese
           // valor. El endpoint completa el neto profesional y sólo actúa
           // como respaldo del total cuando la consulta aún no lo trae.
-          _tarifaEstimada = existente != null && existente > 0
-              ? existente
-              : monto;
+          _tarifaEstimada =
+              existente != null && existente > 0 ? existente : monto;
           _gananciaEstimada = gananciaExistente != null && gananciaExistente > 0
               ? gananciaExistente
               : ganancia;
@@ -210,9 +210,8 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
   Future<void> _abrirGoogleMaps() async {
     final lat = double.tryParse((_data['lat'] ?? '').toString());
     final lng = double.tryParse((_data['lng'] ?? '').toString());
-    final destination = lat != null && lng != null
-        ? '$lat,$lng'
-        : _ubicacion(_data);
+    final destination =
+        lat != null && lng != null ? '$lat,$lng' : _ubicacion(_data);
     final uri = Uri.parse(
       'https://www.google.com/maps/dir/?api=1&destination=${Uri.encodeComponent(destination)}',
     );
@@ -228,55 +227,94 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
   }
 
   Future<void> _aceptar() async {
+    if (_aceptando) return;
     setState(() => _aceptando = true);
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('auth_token_medico') ?? '';
-    final res = await http.post(
-      Uri.parse(
-        _esDomicilio
-            ? '$API_URL/consultas/${widget.consulta['id']}/aceptar'
-            : '$API_URL/teleconsultas/${widget.consulta['id']}/aceptar',
-      ),
-      headers: {
-        'Content-Type': 'application/json',
-        if (token.isNotEmpty) 'Authorization': 'Bearer $token',
-      },
-      body: jsonEncode({'medico_id': widget.medicoId}),
+    final activeService = ActiveConsultationService.instance;
+    final permitido = await activeService.reservarAceptacion(
+      widget.medicoId.toString(),
     );
-    if (!mounted) return;
-    setState(() => _aceptando = false);
-
-    if (res.statusCode == 401) {
-      await handleExpiredMedicalSession(context);
-      return;
-    }
-
-    if (res.statusCode != 200) {
-      final detail = res.body.isNotEmpty
-          ? (jsonDecode(res.body)['detail'] ?? 'No se pudo aceptar').toString()
-          : 'No se pudo aceptar la consulta';
+    if (!permitido) {
+      if (!mounted) return;
+      setState(() => _aceptando = false);
       DocYaSnackbar.show(
         context,
-        title: 'No disponible',
-        message: detail,
+        title: 'No se puede aceptar otra consulta',
+        message: activeService.current != null
+            ? 'Finalizá la consulta actual antes de aceptar otra.'
+            : 'No pudimos verificar si tenés una consulta activa. Reintentá cuando tengas conexión.',
         type: SnackType.warning,
       );
       return;
     }
 
-    if (_esDomicilio) {
-      Navigator.of(context).pushReplacement(
-        buildConsultaRoute(
-          data: {..._data, 'estado': 'aceptada', 'medico_id': widget.medicoId},
-          profesionalId: widget.medicoId.toString(),
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('auth_token_medico') ?? '';
+      final res = await http.post(
+        Uri.parse(
+          _esDomicilio
+              ? '$API_URL/consultas/${widget.consulta['id']}/aceptar'
+              : '$API_URL/teleconsultas/${widget.consulta['id']}/aceptar',
         ),
+        headers: {
+          'Content-Type': 'application/json',
+          if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({'medico_id': widget.medicoId}),
       );
-      return;
-    }
+      if (!mounted) return;
+      setState(() => _aceptando = false);
 
-    final data = jsonDecode(res.body) as Map<String, dynamic>;
-    setState(() => _detalle = data);
-    await _entrar(data);
+      if (res.statusCode == 401) {
+        await handleExpiredMedicalSession(context);
+        return;
+      }
+
+      if (res.statusCode != 200) {
+        final detail = res.body.isNotEmpty
+            ? (jsonDecode(res.body)['detail'] ?? 'No se pudo aceptar')
+                .toString()
+            : 'No se pudo aceptar la consulta';
+        DocYaSnackbar.show(
+          context,
+          title: 'No disponible',
+          message: detail,
+          type: SnackType.warning,
+        );
+        return;
+      }
+
+      await activeService.refrescar(widget.medicoId.toString());
+      if (!mounted) return;
+      if (_esDomicilio) {
+        Navigator.of(context).pushReplacement(
+          buildConsultaRoute(
+            data: {
+              ..._data,
+              'estado': 'aceptada',
+              'medico_id': widget.medicoId,
+            },
+            profesionalId: widget.medicoId.toString(),
+          ),
+        );
+        return;
+      }
+
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      setState(() => _detalle = data);
+      await _entrar(data);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _aceptando = false);
+      DocYaSnackbar.show(
+        context,
+        title: 'Error de conexión',
+        message: 'No se pudo confirmar la aceptación. Intentá nuevamente.',
+        type: SnackType.error,
+      );
+    } finally {
+      activeService.liberarReservaAceptacion();
+    }
   }
 
   Future<void> _entrar(Map<String, dynamic> data) async {
@@ -461,8 +499,8 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
                                       asignada
                                           ? 'Sala lista para ingresar'
                                           : _esDomicilio
-                                          ? 'Consulta a domicilio'
-                                          : 'Consulta online',
+                                              ? 'Consulta a domicilio'
+                                              : 'Consulta online',
                                       style: GoogleFonts.manrope(
                                         color: ProPalette.textMuted,
                                         fontSize: 12,
@@ -754,8 +792,8 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
                     onTap: _aceptando
                         ? null
                         : asignada
-                        ? () => _entrar(data)
-                        : _aceptar,
+                            ? () => _entrar(data)
+                            : _aceptar,
                   ),
                 ),
               ),
@@ -839,8 +877,8 @@ class _BotonAceptar extends StatelessWidget {
     final label = asignada
         ? 'Entrar a videollamada'
         : esDomicilio
-        ? 'Aceptar y salir al domicilio'
-        : 'Aceptar teleconsulta';
+            ? 'Aceptar y salir al domicilio'
+            : 'Aceptar teleconsulta';
 
     final icon = asignada
         ? PhosphorIconsFill.videoCamera
@@ -849,8 +887,8 @@ class _BotonAceptar extends StatelessWidget {
     final List<Color> gradientColors = asignada
         ? [const Color(0xFF818CF8), const Color(0xFF6366F1)]
         : esDomicilio
-        ? [ProPalette.primary, const Color(0xFF0EA5E9)]
-        : [const Color(0xFF818CF8), ProPalette.primary];
+            ? [ProPalette.primary, const Color(0xFF0EA5E9)]
+            : [const Color(0xFF818CF8), ProPalette.primary];
 
     return Material(
       color: Colors.transparent,

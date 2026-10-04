@@ -8,6 +8,7 @@ Future<BitmapDescriptor> buildConsultationMapMarker({
   required String label,
   String? photoUrl,
   bool doctor = false,
+  bool teleconsulta = false,
 }) async {
   ui.Image? avatar;
   final uri = Uri.tryParse(photoUrl?.trim() ?? '');
@@ -30,11 +31,14 @@ Future<BitmapDescriptor> buildConsultationMapMarker({
   const size = Size(240, 288);
   const center = Offset(120, 110);
   const teal = Color(0xFF25D7C8);
+  final accent = teleconsulta ? const Color(0xFF4B9EFF) : teal;
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
-  canvas.drawCircle(center, 96, Paint()..color = teal.withValues(alpha: 0.10));
-  canvas.drawCircle(center, 80, Paint()..color = teal.withValues(alpha: 0.16));
-  canvas.drawCircle(center, 67, Paint()..color = teal);
+  canvas.drawCircle(
+      center, 96, Paint()..color = accent.withValues(alpha: 0.10));
+  canvas.drawCircle(
+      center, 80, Paint()..color = accent.withValues(alpha: 0.16));
+  canvas.drawCircle(center, 67, Paint()..color = accent);
   canvas.drawCircle(center, 60, Paint()..color = const Color(0xFF07333B));
   if (avatar != null) {
     canvas.save();
@@ -70,18 +74,21 @@ Future<BitmapDescriptor> buildConsultationMapMarker({
   if (doctor) {
     const badge = Offset(171, 154);
     canvas.drawCircle(badge, 25, Paint()..color = Colors.white);
-    canvas.drawCircle(badge, 21, Paint()..color = teal);
+    canvas.drawCircle(badge, 21, Paint()..color = accent);
     canvas.drawRect(Rect.fromCenter(center: badge, width: 24, height: 7),
         Paint()..color = Colors.white);
     canvas.drawRect(Rect.fromCenter(center: badge, width: 7, height: 24),
         Paint()..color = Colors.white);
   }
   canvas.drawCircle(const Offset(120, 193), 8, Paint()..color = Colors.white);
-  canvas.drawCircle(const Offset(120, 193), 5, Paint()..color = teal);
+  canvas.drawCircle(const Offset(120, 193), 5, Paint()..color = accent);
   canvas.drawRRect(
     RRect.fromRectAndRadius(
         const Rect.fromLTWH(30, 210, 180, 57), const Radius.circular(28)),
-    Paint()..color = doctor ? const Color(0xFF07333B) : const Color(0xFF009EAA),
+    Paint()
+      ..color = doctor
+          ? const Color(0xFF07333B)
+          : (teleconsulta ? const Color(0xFF246DC0) : const Color(0xFF009EAA)),
   );
   final text = TextPainter(
     text: TextSpan(

@@ -50,6 +50,7 @@ class _InicioScreenState extends State<InicioScreen>
   bool _locationGranted = true;
   bool _locationChecked = false;
   bool _restaurandoConsulta = false;
+  int? _consultaActivaAnteriorId;
   late GoogleMapController _mapController;
   int totalConsultas = 0;
   int totalGanancias = 0;
@@ -58,6 +59,11 @@ class _InicioScreenState extends State<InicioScreen>
   bool _cargandoConsultaMapa = false;
   Map<String, dynamic>? _consultaDomicilioMapa;
   List<Map<String, dynamic>> _consultasDomicilioMapa = [];
+  List<Map<String, dynamic>> _teleconsultasMapa = [];
+  Map<String, dynamic>? _teleconsultaSeleccionada;
+  bool _cargandoTeleconsultasMapa = false;
+  final Map<String, BitmapDescriptor> _teleconsultaMarkers = {};
+  final Map<String, Map<String, dynamic>> _teleconsultaDetalles = {};
   bool _mostrandoConsultaMapa = false;
   bool _mapReady = false;
   LatLng? _ubicacionActualMapa;
@@ -84,6 +90,9 @@ class _InicioScreenState extends State<InicioScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     consultationOffer.addListener(_actualizarOfertaEnMapa);
+    _consultaActivaAnteriorId =
+        ActiveConsultationService.instance.current?.consultaId;
+    ActiveConsultationService.instance.addListener(_alCambiarConsultaActiva);
 
     _pulseController =
         AnimationController(vsync: this, duration: const Duration(seconds: 2))
@@ -95,7 +104,7 @@ class _InicioScreenState extends State<InicioScreen>
     _cargarFotoPerfilMapa();
     _escucharEventosBackground();
     _timerConsultasMapa = Timer.periodic(const Duration(seconds: 12), (_) {
-      if (_consultaDomicilioMapa != null) _cargarConsultaDomicilioMapa();
+      _cargarConsultaDomicilioMapa();
     });
     _mostrarRecordatorioSiCorresponde();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -122,6 +131,7 @@ class _InicioScreenState extends State<InicioScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     consultationOffer.removeListener(_actualizarOfertaEnMapa);
+    ActiveConsultationService.instance.removeListener(_alCambiarConsultaActiva);
     _pulseController.dispose();
     _detenerServicioBackground();
     _timerUbicacion?.cancel();
@@ -132,12 +142,25 @@ class _InicioScreenState extends State<InicioScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _cargarStats();
       _restaurarConsultaActivaSiExiste();
       _checkNotificationPermission();
       _checkLocationPermission();
       _actualizarUbicacionSilenciosa();
       _cargarConsultaDomicilioMapa();
     }
+  }
+
+  void _alCambiarConsultaActiva() {
+    final consulta = ActiveConsultationService.instance.current;
+    if (consulta != null) {
+      _consultaActivaAnteriorId = consulta.consultaId;
+      return;
+    }
+    if (_consultaActivaAnteriorId == null) return;
+    _consultaActivaAnteriorId = null;
+    _cargarStats();
+    _cargarConsultaDomicilioMapa();
   }
 
   // --------------------------------------------------------
@@ -174,6 +197,8 @@ class _InicioScreenState extends State<InicioScreen>
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('auth_token_medico') ?? '';
+      final tipo = (prefs.getString('medico_tipo') ?? 'medico').toLowerCase();
+      unawaited(_cargarTeleconsultasMapa(token, tipo != 'enfermero'));
       final res = await http.get(
         Uri.parse('$API_URL/consultas/disponibles/${widget.userId}'),
         headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
@@ -206,7 +231,9 @@ class _InicioScreenState extends State<InicioScreen>
         if (idNuevo != null && idNuevo != idAnterior) {
           _mostrandoConsultaMapa = true;
         }
-        if (idNuevo == null) _mostrandoConsultaMapa = false;
+        if (idNuevo == null) {
+          _mostrandoConsultaMapa = _teleconsultasMapa.isNotEmpty;
+        }
         if (idNuevo != idAnterior) {
           _rutaConsulta = [];
           _consultaMarkerDocya = null;
@@ -219,11 +246,96 @@ class _InicioScreenState extends State<InicioScreen>
           _cargarRutaConsulta();
         }
         if (idNuevo != idAnterior) _enfocarConsultaEnMapa(siguiente);
+      } else if (idAnterior != null && _teleconsultasMapa.isNotEmpty) {
+        _enfocarTeleconsultasEnMapa(_teleconsultasMapa);
       }
     } catch (_) {
       // El mapa sigue funcionando aunque el listado momentáneamente no cargue.
     } finally {
       _cargandoConsultaMapa = false;
+    }
+  }
+
+  Future<void> _cargarTeleconsultasMapa(String token, bool habilitadas) async {
+    if (!habilitadas || _cargandoTeleconsultasMapa) return;
+    _cargandoTeleconsultasMapa = true;
+    try {
+      final teleRes = await http.get(
+        Uri.parse('$API_URL/teleconsultas/pendientes'),
+        headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 8));
+      if (teleRes.statusCode != 200 || !mounted) return;
+      final teleconsultas = (jsonDecode(teleRes.body) as List<dynamic>)
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .map((item) => {...item, 'canal_atencion': 'teleconsulta'})
+          .toList();
+      final previousIds =
+          _teleconsultasMapa.map((item) => item['id'].toString()).toSet();
+      final nextIds =
+          teleconsultas.map((item) => item['id'].toString()).toSet();
+      final changed = previousIds.length != nextIds.length ||
+          !previousIds.containsAll(nextIds);
+      await Future.wait(teleconsultas.map((teleconsulta) async {
+        final id = teleconsulta['id']?.toString();
+        if (id == null || id.isEmpty) return;
+        teleconsulta.addAll(_teleconsultaDetalles[id] ?? const {});
+        final lat = double.tryParse(teleconsulta['lat']?.toString() ?? '');
+        final lng = double.tryParse(teleconsulta['lng']?.toString() ?? '');
+        if (lat == null || lng == null || (lat == 0 && lng == 0)) {
+          try {
+            final detalleRes = await http.get(
+              Uri.parse('$API_URL/consultas/$id'),
+              headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
+            ).timeout(const Duration(seconds: 8));
+            if (detalleRes.statusCode == 200) {
+              final detalle =
+                  Map<String, dynamic>.from(jsonDecode(detalleRes.body) as Map);
+              _teleconsultaDetalles[id] = detalle;
+              teleconsulta.addAll(detalle);
+              teleconsulta['canal_atencion'] = 'teleconsulta';
+            }
+          } catch (_) {}
+        }
+        final detailLat =
+            double.tryParse(teleconsulta['lat']?.toString() ?? '');
+        final detailLng =
+            double.tryParse(teleconsulta['lng']?.toString() ?? '');
+        if (detailLat != null &&
+            detailLng != null &&
+            (detailLat != 0 || detailLng != 0) &&
+            !_teleconsultaMarkers.containsKey(id)) {
+          _teleconsultaMarkers[id] = await buildConsultationMapMarker(
+            label: 'Paciente',
+            photoUrl: teleconsulta['paciente_foto_perfil']?.toString(),
+            teleconsulta: true,
+          );
+        }
+      }));
+      if (!mounted) return;
+      setState(() {
+        _teleconsultaDetalles.removeWhere((id, _) => !nextIds.contains(id));
+        _teleconsultaMarkers.removeWhere((id, _) => !nextIds.contains(id));
+        final selectedId = _teleconsultaSeleccionada?['id']?.toString();
+        _teleconsultasMapa = teleconsultas;
+        _teleconsultaSeleccionada = teleconsultas.isEmpty
+            ? null
+            : teleconsultas.firstWhere(
+                (item) => item['id'].toString() == selectedId,
+                orElse: () => teleconsultas.first,
+              );
+        if (_consultaDomicilioMapa == null) {
+          _mostrandoConsultaMapa = teleconsultas.isNotEmpty;
+        }
+      });
+      if (_consultaDomicilioMapa == null &&
+          teleconsultas.isNotEmpty &&
+          changed) {
+        _enfocarTeleconsultasEnMapa(teleconsultas);
+      }
+    } catch (_) {
+      // La consulta de domicilio no debe esperar datos secundarios del mapa.
+    } finally {
+      _cargandoTeleconsultasMapa = false;
     }
   }
 
@@ -310,6 +422,52 @@ class _InicioScreenState extends State<InicioScreen>
     );
   }
 
+  Future<void> _enfocarTeleconsultasEnMapa(
+      List<Map<String, dynamic>> consultas) async {
+    if (!_mapReady || _consultaDomicilioMapa != null) return;
+    final puntos = consultas
+        .map((consulta) {
+          final lat = double.tryParse(consulta['lat']?.toString() ?? '');
+          final lng = double.tryParse(consulta['lng']?.toString() ?? '');
+          if (lat == null || lng == null || (lat == 0 && lng == 0)) return null;
+          return LatLng((lat * 100).round() / 100, (lng * 100).round() / 100);
+        })
+        .whereType<LatLng>()
+        .toList();
+    if (puntos.isEmpty) return;
+    if (puntos.length == 1 || puntos.every((p) => p == puntos.first)) {
+      await _mapController.animateCamera(
+        CameraUpdate.newLatLngZoom(puntos.first, 8.5),
+      );
+      return;
+    }
+    await _mapController.animateCamera(
+      CameraUpdate.newLatLngBounds(
+        LatLngBounds(
+          southwest: LatLng(
+            puntos.map((p) => p.latitude).reduce((a, b) => a < b ? a : b),
+            puntos.map((p) => p.longitude).reduce((a, b) => a < b ? a : b),
+          ),
+          northeast: LatLng(
+            puntos.map((p) => p.latitude).reduce((a, b) => a > b ? a : b),
+            puntos.map((p) => p.longitude).reduce((a, b) => a > b ? a : b),
+          ),
+        ),
+        70,
+      ),
+    );
+  }
+
+  bool _teleconsultaTieneCoordenadas(Map<String, dynamic> consulta) =>
+      _posicionTeleconsulta(consulta) != null;
+
+  LatLng? _posicionTeleconsulta(Map<String, dynamic> consulta) {
+    final lat = double.tryParse(consulta['lat']?.toString() ?? '');
+    final lng = double.tryParse(consulta['lng']?.toString() ?? '');
+    if (lat == null || lng == null || (lat == 0 && lng == 0)) return null;
+    return LatLng((lat * 100).round() / 100, (lng * 100).round() / 100);
+  }
+
   // En Inicio se muestra una zona, no la puerta del paciente. La dirección
   // exacta permanece dentro del detalle de la consulta para el profesional.
   double _coordenadaAproximada(double valor) => (valor * 1000).round() / 1000;
@@ -391,6 +549,19 @@ class _InicioScreenState extends State<InicioScreen>
         ),
       ),
     )
+        .then((_) {
+      if (mounted) _cargarConsultaDomicilioMapa();
+    });
+  }
+
+  void _abrirTeleconsultaMapa(Map<String, dynamic> consulta) {
+    Navigator.of(context)
+        .push(MaterialPageRoute(
+      builder: (_) => TeleconsultaDetalleScreen(
+        consulta: consulta,
+        medicoId: int.tryParse(widget.userId) ?? 0,
+      ),
+    ))
         .then((_) {
       if (mounted) _cargarConsultaDomicilioMapa();
     });
@@ -878,7 +1049,11 @@ class _InicioScreenState extends State<InicioScreen>
     _mapReady = true;
     _mapController.setMapStyle(_mapStyle);
     final consulta = _consultaDomicilioMapa;
-    if (consulta != null) _enfocarConsultaEnMapa(consulta);
+    if (consulta != null) {
+      _enfocarConsultaEnMapa(consulta);
+    } else if (_teleconsultasMapa.isNotEmpty) {
+      _enfocarTeleconsultasEnMapa(_teleconsultasMapa);
+    }
   }
 
   Widget _buildConsultaMapaCard(Map<String, dynamic> consulta) {
@@ -888,11 +1063,11 @@ class _InicioScreenState extends State<InicioScreen>
         ? nombreMenor
         : (consulta['paciente_nombre'] ?? 'Nueva consulta').toString();
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: const Color(0xFF102730).withOpacity(0.96),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFF25D7C8).withOpacity(0.58)),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFF25D7C8).withOpacity(0.65)),
         boxShadow: const [
           BoxShadow(
             color: Color(0x66000000),
@@ -932,10 +1107,18 @@ class _InicioScreenState extends State<InicioScreen>
                       Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
                 );
               }).toList(),
-            )
-          else
-            const Icon(Icons.bolt_rounded, color: Color(0xFF25D7C8), size: 20),
-          const SizedBox(width: 8),
+            ),
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: const Color(0xFF25D7C8).withOpacity(0.16),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const Icon(Icons.home_rounded,
+                color: Color(0xFF25D7C8), size: 22),
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -954,8 +1137,8 @@ class _InicioScreenState extends State<InicioScreen>
                 ),
                 Text(
                   _consultasDomicilioMapa.length > 1
-                      ? '${_consultasDomicilioMapa.length} consultas · Zona aproximada'
-                      : 'Consulta a domicilio · Zona aproximada',
+                      ? '${_consultasDomicilioMapa.length} consultas a domicilio'
+                      : 'Consulta a domicilio · ${_zonaConsulta(consulta)}',
                   style: const TextStyle(color: Colors.white70, fontSize: 11),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -980,6 +1163,54 @@ class _InicioScreenState extends State<InicioScreen>
     );
   }
 
+  String _zonaConsulta(Map<String, dynamic> consulta) {
+    final localidad = (consulta['localidad'] ?? '').toString().trim();
+    final provincia = (consulta['provincia'] ?? '').toString().trim();
+    if (localidad.isNotEmpty && provincia.isNotEmpty)
+      return '$localidad, $provincia';
+    if (localidad.isNotEmpty) return localidad;
+    if (provincia.isNotEmpty) return provincia;
+    return 'Zona aproximada';
+  }
+
+  Widget _buildTeleconsultaSecundaria(Map<String, dynamic> consulta) {
+    final nombre = (consulta['paciente_nombre'] ?? 'Paciente').toString();
+    return Container(
+      margin: const EdgeInsets.only(top: 9),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF102730).withOpacity(0.96),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF4B9EFF).withOpacity(0.68)),
+      ),
+      child: Row(children: [
+        const Icon(Icons.videocam_rounded, color: Color(0xFF4B9EFF), size: 22),
+        const SizedBox(width: 10),
+        Expanded(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+              Text(nombre,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.manrope(
+                      color: Colors.white, fontWeight: FontWeight.w800)),
+              Text('Teleconsulta · ${_zonaConsulta(consulta)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style:
+                      const TextStyle(color: Color(0xFF9FCBFF), fontSize: 11)),
+            ])),
+        TextButton(
+            onPressed: () => _abrirTeleconsultaMapa(consulta),
+            style:
+                TextButton.styleFrom(foregroundColor: const Color(0xFF72B2FF)),
+            child: const Text('Ver consulta')),
+      ]),
+    );
+  }
+
   // --------------------------------------------------------
   // UI
   // --------------------------------------------------------
@@ -988,6 +1219,8 @@ class _InicioScreenState extends State<InicioScreen>
     final statsBottomSpacing = 56 + MediaQuery.of(context).padding.bottom;
     final consulta = _consultaDomicilioMapa;
     final consultaEnMapa = consulta != null;
+    final teleconsultaEnMapa = _teleconsultasMapa.isNotEmpty;
+    final hayConsultaEnMapa = consultaEnMapa || teleconsultaEnMapa;
     final destino = consulta == null
         ? null
         : LatLng(
@@ -1008,10 +1241,10 @@ class _InicioScreenState extends State<InicioScreen>
             zoomControlsEnabled: false,
             mapToolbarEnabled: false,
             padding: EdgeInsets.only(
-                top: consultaEnMapa ? 130 : 250,
+                top: hayConsultaEnMapa ? 130 : 250,
                 bottom: consultationOffer.value != null
                     ? MediaQuery.of(context).size.height * 0.50 + 20
-                    : (consultaEnMapa ? 220 : 200)),
+                    : (hayConsultaEnMapa ? 220 : 200)),
             polylines: {
               if (destino != null && _ubicacionActualMapa != null)
                 Polyline(
@@ -1062,6 +1295,28 @@ class _InicioScreenState extends State<InicioScreen>
                   ),
                   onTap: () => setState(() => _mostrandoConsultaMapa = true),
                 ),
+              if (_consultaDomicilioMapa == null)
+                for (final teleconsulta in _teleconsultasMapa)
+                  if (_teleconsultaTieneCoordenadas(teleconsulta))
+                    Marker(
+                      markerId: MarkerId('tele_${teleconsulta['id']}'),
+                      position: _posicionTeleconsulta(teleconsulta)!,
+                      icon:
+                          _teleconsultaMarkers[teleconsulta['id'].toString()] ??
+                              BitmapDescriptor.defaultMarkerWithHue(
+                                  BitmapDescriptor.hueAzure),
+                      anchor: const Offset(0.5, 193 / 288),
+                      infoWindow: InfoWindow(
+                        title: (teleconsulta['paciente_nombre'] ?? 'Paciente')
+                            .toString(),
+                        snippet:
+                            'Teleconsulta · ${_zonaConsulta(teleconsulta)}',
+                      ),
+                      onTap: () => setState(() {
+                        _teleconsultaSeleccionada = teleconsulta;
+                        _mostrandoConsultaMapa = true;
+                      }),
+                    ),
             },
           ),
 
@@ -1078,7 +1333,7 @@ class _InicioScreenState extends State<InicioScreen>
             ),
           ),
 
-          if (disponible && !consultaEnMapa)
+          if (disponible && !hayConsultaEnMapa)
             Positioned(
               top: 190,
               left: 0,
@@ -1105,7 +1360,9 @@ class _InicioScreenState extends State<InicioScreen>
                 ),
               ),
             ),
-          if (disponible && _consultaDomicilioMapa == null)
+          if (disponible &&
+              _consultaDomicilioMapa == null &&
+              _teleconsultasMapa.isEmpty)
             Positioned.fill(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -1120,7 +1377,7 @@ class _InicioScreenState extends State<InicioScreen>
                 child: Container(color: Colors.transparent),
               ),
             ),
-          if (!consultaEnMapa)
+          if (!hayConsultaEnMapa)
             Positioned(
               top: 124,
               left: 20,
@@ -1139,6 +1396,20 @@ class _InicioScreenState extends State<InicioScreen>
                     },
                   ),
                   _buildCardDisponibilidad(),
+                  if (_consultaDomicilioMapa == null &&
+                      _teleconsultasMapa.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    for (final teleconsulta in _teleconsultasMapa.take(3))
+                      _buildTeleconsultaSecundaria(teleconsulta),
+                    if (_teleconsultasMapa.length > 3)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                            '${_teleconsultasMapa.length} teleconsultas disponibles',
+                            style: const TextStyle(
+                                color: Color(0xFF72B2FF), fontSize: 12)),
+                      ),
+                  ],
                   if (_notifChecked && !_notifGranted) ...[
                     const SizedBox(height: 10),
                     _buildNotifBanner(),
@@ -1155,9 +1426,30 @@ class _InicioScreenState extends State<InicioScreen>
               bottom: MediaQuery.of(context).padding.bottom + 100,
               left: 20,
               right: 20,
-              child: _buildConsultaMapaCard(_consultaDomicilioMapa!),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                _buildConsultaMapaCard(_consultaDomicilioMapa!),
+                if (_teleconsultasMapa.isNotEmpty)
+                  _buildTeleconsultaSecundaria(_teleconsultasMapa.first),
+                if (_teleconsultasMapa.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Text(
+                        '+ ${_teleconsultasMapa.length - 1} teleconsultas disponibles',
+                        style: const TextStyle(
+                            color: Color(0xFF9FCBFF), fontSize: 11)),
+                  ),
+              ]),
             ),
-          if (!consultaEnMapa)
+          if (_mostrandoConsultaMapa &&
+              _consultaDomicilioMapa == null &&
+              _teleconsultaSeleccionada != null)
+            Positioned(
+              bottom: MediaQuery.of(context).padding.bottom + 100,
+              left: 20,
+              right: 20,
+              child: _buildTeleconsultaSecundaria(_teleconsultaSeleccionada!),
+            ),
+          if (!hayConsultaEnMapa)
             Positioned(
               bottom: statsBottomSpacing,
               left: 20,

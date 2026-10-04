@@ -695,6 +695,7 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
               );
               final prefs = await SharedPreferences.getInstance();
               await prefs.remove("consulta_activa_id");
+              ActiveConsultationService.instance.limpiar();
             },
           ),
         ),

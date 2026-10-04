@@ -14,6 +14,7 @@ import 'package:docya_pro/main.dart' show navigatorKey;
 import '../globals.dart';
 import '../services/consulta_navigation.dart';
 import '../services/consultation_offer_state.dart';
+import '../services/active_consultation_service.dart';
 import '../widgets/docya_snackbar.dart';
 
 bool _modalConsultaAbierto = false;
@@ -748,109 +749,161 @@ Future<bool?> mostrarConsultaEntrante(
                                               accionEnCurso = true;
                                               timer?.cancel();
                                               await stopAlertLoop();
-
-                                              final resp = await http.post(
-                                                Uri.parse(
-                                                  '$API_URL/consultas/${datosMap["id"]}/aceptar',
-                                                ),
-                                                headers: {
-                                                  'Content-Type':
-                                                      'application/json',
-                                                },
-                                                body: jsonEncode({
-                                                  'medico_id': profesionalId,
-                                                }),
-                                              );
-
-                                              if (!modalContext.mounted) {
+                                              final activeService =
+                                                  ActiveConsultationService
+                                                      .instance;
+                                              final permitido =
+                                                  await activeService
+                                                      .reservarAceptacion(
+                                                          profesionalId);
+                                              if (!permitido) {
+                                                if (modalContext.mounted) {
+                                                  Navigator.of(
+                                                    modalContext,
+                                                    rootNavigator: true,
+                                                  ).pop(null);
+                                                }
+                                                final navCtx =
+                                                    navigatorKey.currentContext;
+                                                if (navCtx != null) {
+                                                  DocYaSnackbar.show(
+                                                    navCtx,
+                                                    title:
+                                                        'No se puede aceptar otra consulta',
+                                                    message: activeService
+                                                                .current !=
+                                                            null
+                                                        ? 'Finalizá la consulta actual antes de aceptar otra.'
+                                                        : 'No pudimos verificar si tenés una consulta activa. Reintentá cuando tengas conexión.',
+                                                    type: SnackType.warning,
+                                                  );
+                                                }
                                                 return;
                                               }
-                                              if (resp.statusCode == 200) {
-                                                final prefs =
-                                                    await SharedPreferences
-                                                        .getInstance();
-                                                await prefs.setString(
-                                                  'consulta_activa_id',
-                                                  datosMap['id'].toString(),
-                                                );
-                                                debugPrint(
-                                                  'Aceptada consulta ${datosMap["id"]}. consulta_activa_id guardado',
-                                                );
-
-                                                Navigator.of(
-                                                  modalContext,
-                                                  rootNavigator: true,
-                                                ).pop(true);
-
-                                                Future.delayed(
-                                                  const Duration(
-                                                    milliseconds: 200,
+                                              try {
+                                                final resp = await http.post(
+                                                  Uri.parse(
+                                                    '$API_URL/consultas/${datosMap["id"]}/aceptar',
                                                   ),
-                                                  () {
-                                                    final navCtx = navigatorKey
-                                                        .currentContext;
-                                                    if (navCtx == null) {
-                                                      return;
-                                                    }
-
-                                                    DocYaSnackbar.show(
-                                                      navCtx,
-                                                      title:
-                                                          'Consulta aceptada',
-                                                      message:
-                                                          'Dirigite al domicilio',
-                                                      type: SnackType.success,
-                                                    );
-
-                                                    debugPrint(
-                                                      'Intentando navegar post-aceptacion consulta ${datosMap["id"]}',
-                                                    );
-                                                    _abrirConsultaAceptadaRefrescandoEstado(
-                                                      profesionalId:
-                                                          profesionalId,
-                                                      datos: datosMap,
-                                                      pacienteNombre:
-                                                          pacienteNombre,
-                                                      tipo: tipo,
-                                                    );
+                                                  headers: {
+                                                    'Content-Type':
+                                                        'application/json',
                                                   },
+                                                  body: jsonEncode({
+                                                    'medico_id': profesionalId,
+                                                  }),
                                                 );
-                                              } else if (resp.statusCode ==
-                                                  400) {
-                                                Navigator.of(
-                                                  modalContext,
-                                                  rootNavigator: true,
-                                                ).pop(null);
 
-                                                Future.delayed(
-                                                  const Duration(
-                                                    milliseconds: 200,
-                                                  ),
-                                                  () {
-                                                    final navCtx = navigatorKey
-                                                        .currentContext;
-                                                    if (navCtx != null) {
+                                                if (!modalContext.mounted) {
+                                                  return;
+                                                }
+                                                if (resp.statusCode == 200) {
+                                                  await activeService
+                                                      .refrescar(profesionalId);
+                                                  final prefs =
+                                                      await SharedPreferences
+                                                          .getInstance();
+                                                  await prefs.setString(
+                                                    'consulta_activa_id',
+                                                    datosMap['id'].toString(),
+                                                  );
+                                                  debugPrint(
+                                                    'Aceptada consulta ${datosMap["id"]}. consulta_activa_id guardado',
+                                                  );
+
+                                                  Navigator.of(
+                                                    modalContext,
+                                                    rootNavigator: true,
+                                                  ).pop(true);
+
+                                                  Future.delayed(
+                                                    const Duration(
+                                                      milliseconds: 200,
+                                                    ),
+                                                    () {
+                                                      final navCtx =
+                                                          navigatorKey
+                                                              .currentContext;
+                                                      if (navCtx == null) {
+                                                        return;
+                                                      }
+
                                                       DocYaSnackbar.show(
                                                         navCtx,
-                                                        title: 'Tiempo agotado',
+                                                        title:
+                                                            'Consulta aceptada',
                                                         message:
-                                                            'La consulta ya fue reasignada',
-                                                        type: SnackType.warning,
+                                                            'Dirigite al domicilio',
+                                                        type: SnackType.success,
                                                       );
-                                                    }
-                                                  },
-                                                );
-                                              } else {
+
+                                                      debugPrint(
+                                                        'Intentando navegar post-aceptacion consulta ${datosMap["id"]}',
+                                                      );
+                                                      _abrirConsultaAceptadaRefrescandoEstado(
+                                                        profesionalId:
+                                                            profesionalId,
+                                                        datos: datosMap,
+                                                        pacienteNombre:
+                                                            pacienteNombre,
+                                                        tipo: tipo,
+                                                      );
+                                                    },
+                                                  );
+                                                } else if (resp.statusCode ==
+                                                    400) {
+                                                  Navigator.of(
+                                                    modalContext,
+                                                    rootNavigator: true,
+                                                  ).pop(null);
+
+                                                  Future.delayed(
+                                                    const Duration(
+                                                      milliseconds: 200,
+                                                    ),
+                                                    () {
+                                                      final navCtx =
+                                                          navigatorKey
+                                                              .currentContext;
+                                                      if (navCtx != null) {
+                                                        DocYaSnackbar.show(
+                                                          navCtx,
+                                                          title:
+                                                              'Tiempo agotado',
+                                                          message:
+                                                              'La consulta ya fue reasignada',
+                                                          type:
+                                                              SnackType.warning,
+                                                        );
+                                                      }
+                                                    },
+                                                  );
+                                                } else {
+                                                  accionEnCurso = false;
+                                                  if (modalContext.mounted) {
+                                                    DocYaSnackbar.show(
+                                                      modalContext,
+                                                      title: 'Error',
+                                                      message:
+                                                          'No se pudo aceptar',
+                                                      type: SnackType.error,
+                                                    );
+                                                  }
+                                                }
+                                              } catch (_) {
                                                 accionEnCurso = false;
                                                 if (modalContext.mounted) {
                                                   DocYaSnackbar.show(
                                                     modalContext,
-                                                    title: 'Error',
+                                                    title: 'Error de conexión',
                                                     message:
-                                                        'No se pudo aceptar',
+                                                        'No se pudo confirmar la aceptación. Intentá nuevamente.',
                                                     type: SnackType.error,
                                                   );
                                                 }
+                                              } finally {
+                                                activeService
+                                                    .liberarReservaAceptacion();
                                               }
                                             },
                                       style: ElevatedButton.styleFrom(
