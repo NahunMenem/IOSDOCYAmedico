@@ -24,6 +24,8 @@ dynamic getBackgroundServiceInstance() {
 }
 
 Future<void> initializeService() async {
+  // This service does no work on iOS. Avoid a second engine registering WebRTC.
+  if (Platform.isIOS) return;
   final service = getBackgroundServiceInstance();
 
   await service.configure(
@@ -50,6 +52,7 @@ Future<bool> isBackgroundServiceRunning() async {
 }
 
 Future<void> startBackgroundService() async {
+  if (Platform.isIOS) return;
   final service = getBackgroundServiceInstance();
   if (Platform.isAndroid) {
     await service.start();

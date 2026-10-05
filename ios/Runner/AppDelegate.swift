@@ -37,13 +37,18 @@ import GoogleMaps   // 👈
 
     application.registerForRemoteNotifications()
 
+    // Remove callbacks persisted by older builds: the unused background service
+    // must not spawn another engine and replace WebRTC's singleton during calls.
+    UserDefaults.standard.removeObject(forKey: "background_callback_handle")
+    UserDefaults.standard.removeObject(forKey: "foreground_callback_handle")
+
     // 🔗 Plugins Flutter
     GeneratedPluginRegistrant.register(with: self)
     if #available(iOS 16.1, *),
        let controller = window?.rootViewController as? FlutterViewController {
       DocYaLiveActivityManager.shared.configure(with: controller)
     }
-    application.setMinimumBackgroundFetchInterval(UIApplication.backgroundFetchIntervalMinimum)
+    application.setMinimumBackgroundFetchInterval(UIApplication.backgroundFetchIntervalNever)
 
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }

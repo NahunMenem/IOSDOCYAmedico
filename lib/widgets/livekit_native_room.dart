@@ -9,12 +9,16 @@ class LiveKitNativeRoom extends StatefulWidget {
   final String roomUrl;
   final String apiBaseUrl;
   final double controlsBottom;
+  final Future<void> Function()? onRecover;
+  final ValueChanged<Map<String, dynamic>>? onMediaState;
 
   const LiveKitNativeRoom({
     super.key,
     required this.roomUrl,
     required this.apiBaseUrl,
     this.controlsBottom = 24,
+    this.onRecover,
+    this.onMediaState,
   });
 
   static bool supports(String roomUrl) {
@@ -33,6 +37,10 @@ class _LiveKitNativeRoomState extends State<LiveKitNativeRoom>
   static const _primary = Color(0xFF25D7C8);
   static const _background = Color(0xFF06161D);
 
+  bool _recovering = false;
+  bool _poorQuality = false;
+  bool _connectInFlight = false;
+  Future<void>? _closing;
   Room? _room;
   EventsListener<RoomEvent>? _listener;
   bool _connecting = true;
@@ -59,22 +67,45 @@ class _LiveKitNativeRoomState extends State<LiveKitNativeRoom>
   void dispose() {
     _poorConnectionTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
-    final room = _room;
-    _room = null;
-    unawaited(_listener?.dispose());
-    if (room != null) {
-      room.removeListener(_roomChanged);
-      unawaited(room.disconnect());
-      unawaited(room.dispose());
-    }
+    unawaited(_closeRoom());
     super.dispose();
+  }
+
+  Future<void> _closeRoom() async {
+    final previous = _closing;
+    if (previous != null) await previous;
+    final room = _room;
+    final listener = _listener;
+    _room = null;
+    _listener = null;
+    if (room == null) return;
+    room.removeListener(_roomChanged);
+    final closing = () async {
+      try {
+        await listener?.dispose();
+      } catch (_) {}
+      try {
+        await room.disconnect();
+      } catch (_) {}
+      try {
+        await room.dispose();
+      } catch (_) {}
+    }();
+    _closing = closing;
+    await closing;
+    if (identical(_closing, closing)) _closing = null;
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && _connected) {
       unawaited(
-        AudioManager.instance.setSpeakerOutputPreferred(_speakerEnabled),
+        AudioManager.instance
+            .setSpeakerOutputPreferred(_speakerEnabled)
+            .catchError((Object error) {
+          debugPrint(
+              "LiveKit: no se pudo restaurar la salida de audio: $error");
+        }),
       );
     }
   }
@@ -86,28 +117,43 @@ class _LiveKitNativeRoomState extends State<LiveKitNativeRoom>
   }
 
   Future<void> _connect() async {
+    if (_connectInFlight || !mounted) return;
+    _connectInFlight = true;
+    _poorConnectionTimer?.cancel();
+    await _closeRoom();
+    if (!mounted) {
+      _connectInFlight = false;
+      return;
+    }
     if (mounted) {
       setState(() {
         _connecting = true;
+        _connected = false;
+        _reconnecting = false;
+        _poorQuality = false;
         _error = null;
       });
     }
 
     final ticket = _ticket();
     if (ticket == null || ticket.isEmpty) {
+      _connectInFlight = false;
       _fail('La invitación a la sala no es válida.');
       return;
     }
 
     try {
-      final response = await http.post(
-        Uri.parse(
-          '${widget.apiBaseUrl.replaceAll(RegExp(r'/+$'), '')}'
-          '/livekit-webview-poc/token',
-        ),
-        headers: const {'Content-Type': 'application/json'},
-        body: jsonEncode({'ticket': ticket}),
-      );
+      final response = await http
+          .post(
+            Uri.parse(
+              '${widget.apiBaseUrl.replaceAll(RegExp(r'/+$'), '')}'
+              '/livekit-webview-poc/token',
+            ),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'ticket': ticket}),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (!mounted) return;
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       if (response.statusCode != 200) {
         throw Exception(body['detail'] ?? 'No se pudo autorizar la llamada');
@@ -120,7 +166,7 @@ class _LiveKitNativeRoomState extends State<LiveKitNativeRoom>
         ),
       );
       final listener = room.createListener()
-        ..on<RoomConnectedEvent>((_) => _setConnection(connected: true))
+        ..on<RoomConnectedEvent>((_) => _roomChanged())
         ..on<RoomReconnectingEvent>(
           (_) {
             _setConnection(connected: true, reconnecting: true);
@@ -134,8 +180,19 @@ class _LiveKitNativeRoomState extends State<LiveKitNativeRoom>
           },
         )
         ..on<RoomDisconnectedEvent>(
-          (_) => _setConnection(connected: false, reconnecting: false),
+          (_) => _fail(
+              'La llamada se desconectó. Reintentá para volver a ingresar.'),
         )
+        ..on<ParticipantConnectionQualityUpdatedEvent>((event) {
+          if (event.participant != room.localParticipant) return;
+          _poorQuality = event.connectionQuality == ConnectionQuality.poor ||
+              event.connectionQuality == ConnectionQuality.lost;
+          if (_poorQuality) {
+            _scheduleAudioOnlyFallback();
+          } else if (!_reconnecting) {
+            _poorConnectionTimer?.cancel();
+          }
+        })
         ..on<ParticipantEvent>((_) => _roomChanged())
         ..on<TrackSubscribedEvent>((_) => _roomChanged())
         ..on<TrackUnsubscribedEvent>((_) => _roomChanged())
@@ -150,28 +207,37 @@ class _LiveKitNativeRoomState extends State<LiveKitNativeRoom>
         body['ws_url'] as String,
         body['token'] as String,
       );
+      if (!mounted || !identical(_room, room)) return;
       await room.localParticipant!.setMicrophoneEnabled(true);
+      if (!mounted || !identical(_room, room)) return;
       var cameraEnabled = true;
       try {
         await room.localParticipant!.setCameraEnabled(true);
       } catch (_) {
         cameraEnabled = false;
       }
-      await AudioManager.instance.setSpeakerOutputPreferred(true);
+      if (!mounted || !identical(_room, room)) return;
+      await AudioManager.instance.setSpeakerOutputPreferred(_speakerEnabled);
 
       if (mounted) {
         setState(() {
           _connecting = false;
           _connected = true;
           _reconnecting = false;
+          _micEnabled = true;
           _cameraEnabled = cameraEnabled;
           _audioOnlyDueToConnection = !cameraEnabled;
           _patientName = (body['patient_name'] as String?)?.trim();
           _patientAge = (body['patient_age'] as num?)?.toInt();
         });
+        _emitMediaState();
       }
     } catch (error) {
+      await _closeRoom();
       _fail(error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      _connectInFlight = false;
+      if (!mounted) await _closeRoom();
     }
   }
 
@@ -185,12 +251,14 @@ class _LiveKitNativeRoomState extends State<LiveKitNativeRoom>
       _connected = connected;
       _reconnecting = reconnecting;
     });
+    _emitMediaState();
   }
 
   void _scheduleAudioOnlyFallback() {
     _poorConnectionTimer?.cancel();
     _poorConnectionTimer = Timer(const Duration(seconds: 8), () async {
-      if (!mounted || !_reconnecting || !_cameraEnabled) return;
+      if (!mounted || (!_reconnecting && !_poorQuality) || !_cameraEnabled)
+        return;
       try {
         await _room?.localParticipant?.setCameraEnabled(false);
         if (!mounted) return;
@@ -202,8 +270,46 @@ class _LiveKitNativeRoomState extends State<LiveKitNativeRoom>
     });
   }
 
+  void _emitMediaState() {
+    if (!mounted) return;
+    widget.onMediaState?.call({
+      'connection_state': _error != null
+          ? 'error'
+          : _reconnecting
+              ? 'reconnecting'
+              : _connected
+                  ? 'connected'
+                  : _connecting
+                      ? 'connecting'
+                      : 'disconnected',
+      'microphone_published': _room?.localParticipant?.audioTrackPublications
+              .any((publication) =>
+                  publication.track != null && !publication.muted) ??
+          false,
+      'remote_audio_subscribed': _room?.remoteParticipants.values.any(
+              (participant) => participant.audioTrackPublications.any(
+                  (publication) =>
+                      publication.subscribed && !publication.muted)) ??
+          false,
+    });
+  }
+
   void _roomChanged() {
     if (mounted) setState(() {});
+    _emitMediaState();
+  }
+
+  Future<void> _recover() async {
+    if (_recovering || widget.onRecover == null) return;
+    setState(() => _recovering = true);
+    try {
+      await _closeRoom();
+      await widget.onRecover!();
+    } catch (_) {
+      _fail('No se pudo recuperar la llamada. Reintentá o contactá a soporte.');
+    } finally {
+      if (mounted) setState(() => _recovering = false);
+    }
   }
 
   void _fail(String message) {
@@ -214,6 +320,7 @@ class _LiveKitNativeRoomState extends State<LiveKitNativeRoom>
       _reconnecting = false;
       _error = message;
     });
+    _emitMediaState();
   }
 
   VideoTrack? get _remoteVideo {
@@ -426,7 +533,7 @@ class _LiveKitNativeRoomState extends State<LiveKitNativeRoom>
             const SizedBox(width: 9),
             const Expanded(
               child: Text(
-                'Conexión inestable: continuamos solo con voz para no perder la llamada.',
+                'Continuamos solo con voz. Podés volver a probar la cámara cuando esté disponible.',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 12,
@@ -510,6 +617,12 @@ class _LiveKitNativeRoomState extends State<LiveKitNativeRoom>
                 icon: const Icon(Icons.refresh),
                 label: const Text('Reintentar'),
               ),
+              if (widget.onRecover != null)
+                TextButton(
+                  onPressed: _recovering ? null : _recover,
+                  child:
+                      Text(_recovering ? 'Recuperando…' : 'Recuperar llamada'),
+                ),
             ],
           ),
         ),
@@ -529,7 +642,19 @@ class _LiveKitNativeRoomState extends State<LiveKitNativeRoom>
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
-          onTap: onTap,
+          onTap: onTap == null
+              ? null
+              : () async {
+                  try {
+                    await onTap();
+                  } catch (_) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                      content: Text(
+                          'No se pudo cambiar el dispositivo. Revisá los permisos e intentá nuevamente.'),
+                    ));
+                  }
+                },
           child: SizedBox(
             width: 64,
             height: 64,

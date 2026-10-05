@@ -864,10 +864,9 @@ packages:
   livekit_client:
     dependency: "direct main"
     description:
-      name: livekit_client
-      sha256: "165d04b06d1d828ae85dc7ef5ffcbebf8d50f2cc7b02f3b8955fbeed96828c04"
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/livekit_client"
+      relative: true
+    source: path
     version: "2.11.0"
   logger:
     dependency: transitive

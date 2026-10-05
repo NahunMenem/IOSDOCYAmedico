@@ -72,8 +72,10 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
   bool _statusInFlight = false;
   int _skipStatusPolls = 0;
   DateTime? _lastPingAt;
+  late String _effectiveRoomUrl;
+  Map<String, dynamic>? _mediaState;
 
-  bool get _useNativeLiveKit => LiveKitNativeRoom.supports(widget.roomUrl);
+  bool get _useNativeLiveKit => LiveKitNativeRoom.supports(_effectiveRoomUrl);
 
   bool get _esPediatrica =>
       widget.categoriaConsulta == 'pediatria' &&
@@ -110,6 +112,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
   @override
   void initState() {
     super.initState();
+    _effectiveRoomUrl = widget.roomUrl;
     ActiveConsultationService.instance.entrarEnPantallaConsulta();
     _guardarConsultaActiva();
     _marcarInicio();
@@ -165,9 +168,8 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     try {
       final statuses =
           await [Permission.camera, Permission.microphone].request();
-      final cameraGranted = statuses[Permission.camera]?.isGranted ?? false;
       final micGranted = statuses[Permission.microphone]?.isGranted ?? false;
-      if (!cameraGranted || !micGranted) {
+      if (!micGranted) {
         if (mounted) {
           setState(() {
             _loading = false;
@@ -182,7 +184,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
       if (mounted && _useNativeLiveKit) {
         setState(() => _loading = false);
       } else if (mounted) {
-        await _controller.loadRequest(Uri.parse(widget.roomUrl));
+        await _controller.loadRequest(Uri.parse(_effectiveRoomUrl));
       }
     } catch (_) {
       if (mounted) {
@@ -209,7 +211,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
             ),
             const SizedBox(height: 18),
             Text(
-              'Necesitamos cámara y micrófono',
+              'Necesitamos acceso al micrófono',
               textAlign: TextAlign.center,
               style: GoogleFonts.manrope(
                 color: _textMain,
@@ -219,7 +221,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
             ),
             const SizedBox(height: 10),
             Text(
-              'Permitilos para ingresar a la videollamada. La consulta seguirá activa mientras configurás los permisos.',
+              'Permití el micrófono para ingresar. Podés continuar con audio si la cámara no está disponible. La consulta seguirá activa.',
               textAlign: TextAlign.center,
               style: GoogleFonts.manrope(
                 color: const Color(0xFF9FB6BD),
@@ -279,7 +281,8 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('auth_token_medico') ?? '';
       final res = await http.get(
-        Uri.parse('$API_URL/teleconsultas/${widget.consultaId}'),
+        Uri.parse(
+            '$API_URL/teleconsultas/${widget.consultaId}?medico_id=${widget.medicoId}'),
         headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
       ).timeout(const Duration(seconds: 8));
       if (res.statusCode == 503) {
@@ -288,6 +291,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
       }
       if (res.statusCode != 200 || !mounted) return false;
       final data = jsonDecode(res.body) as Map<String, dynamic>;
+      await _applyRoom(data);
       if (data['estado'] == 'finalizada') {
         await _goToFinished();
         return true;
@@ -300,10 +304,46 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     return false;
   }
 
-  /// Heartbeat de presencia: mientras esta pantalla siga montada, el
-  /// backend sabe que el medico sigue conectado (ver /{id}/ping). Si deja
-  /// de llegar por ambas partes, la consulta se auto-finaliza por abandono
-  /// en vez de quedar colgada para siempre.
+  Future<void> _applyRoom(Map<String, dynamic> data) async {
+    final next = (data['video_url'] ?? data['daily_room_url'] ?? '').toString();
+    if (next.isEmpty || !mounted || next == _effectiveRoomUrl) return;
+    // Fresh tickets may change on each poll; this is not a room transition.
+    if (LiveKitNativeRoom.supports(next) &&
+        LiveKitNativeRoom.supports(_effectiveRoomUrl) &&
+        Uri.parse(next).replace(fragment: '').toString() ==
+            Uri.parse(_effectiveRoomUrl).replace(fragment: '').toString())
+      return;
+    if (!next.startsWith('https://')) return;
+    _mediaState = null;
+    setState(() {
+      _effectiveRoomUrl = next;
+      _loading = true;
+    });
+    if (!_useNativeLiveKit) await _controller.loadRequest(Uri.parse(next));
+  }
+
+  Future<void> _recoverVideo() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('auth_token_medico') ?? '';
+    final response = await http
+        .post(
+          Uri.parse(
+              '$API_URL/teleconsultas/${widget.consultaId}/video/recover'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token'
+          },
+          body: jsonEncode({'rol': 'medico', 'medico_id': widget.medicoId}),
+        )
+        .timeout(const Duration(seconds: 25));
+    if (response.statusCode != 200)
+      throw Exception('No se pudo recuperar la sala');
+    await _applyRoom(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
+  /// Presence only proves this screen is open. Optional SDK media fields
+  /// report publication/subscription; they do not prove audible sound.
+  /// Missing pings never end the consultation automatically.
   Future<void> _ping() async {
     if (_cerrada) return;
     try {
@@ -316,7 +356,11 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
               'Content-Type': 'application/json',
               if (token.isNotEmpty) 'Authorization': 'Bearer $token',
             },
-            body: jsonEncode({'rol': 'medico', 'medico_id': widget.medicoId}),
+            body: jsonEncode({
+              'rol': 'medico',
+              'medico_id': widget.medicoId,
+              if (_mediaState != null) 'media': _mediaState
+            }),
           )
           .timeout(const Duration(seconds: 8));
     } catch (_) {
@@ -796,7 +840,10 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
               Positioned.fill(
                 child: _useNativeLiveKit
                     ? LiveKitNativeRoom(
-                        roomUrl: widget.roomUrl,
+                        key: ValueKey(_effectiveRoomUrl),
+                        roomUrl: _effectiveRoomUrl,
+                        onRecover: _recoverVideo,
+                        onMediaState: (state) => _mediaState = state,
                         apiBaseUrl: API_URL,
                         controlsBottom: 82,
                       )
