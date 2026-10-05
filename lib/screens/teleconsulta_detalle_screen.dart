@@ -124,7 +124,12 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
   Future<void> _cargarDetalle() async {
     try {
       final res = await http.get(
-        Uri.parse('$API_URL/consultas/${widget.consulta['id']}'),
+        Uri.parse(_esDomicilio
+            ? '$API_URL/consultas/${widget.consulta['id']}'
+            : '$API_URL/teleconsultas/${widget.consulta['id']}?medico_id=${widget.medicoId}'),
+        headers: {
+          'Authorization': 'Bearer ${(await SharedPreferences.getInstance()).getString('auth_token_medico') ?? ''}',
+        },
       );
       if (res.statusCode != 200 || !mounted) return;
       final remoto = jsonDecode(res.body) as Map<String, dynamic>;
@@ -318,6 +323,12 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
   }
 
   Future<void> _entrar(Map<String, dynamic> data) async {
+    if (data['medico_id']?.toString() != widget.medicoId.toString()) {
+      DocYaSnackbar.show(context, title: 'No disponible',
+          message: 'Esta teleconsulta fue tomada por otro médico.',
+          type: SnackType.warning);
+      return;
+    }
     final url = (data['daily_room_url'] ?? data['video_url'] ?? '').toString();
     if (url.isEmpty) return;
     final prefs = await SharedPreferences.getInstance();
@@ -348,7 +359,8 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
   Widget build(BuildContext context) {
     final data = _data;
     final asignada =
-        data['estado'] == 'asignada' || data['estado'] == 'en_videollamada';
+        (data['estado'] == 'asignada' || data['estado'] == 'en_videollamada') &&
+        data['medico_id']?.toString() == widget.medicoId.toString();
     final accent = _accent;
     final motivo = (data['motivo'] ?? '-').toString();
 
