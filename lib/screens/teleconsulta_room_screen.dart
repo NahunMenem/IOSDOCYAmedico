@@ -374,7 +374,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     _statusPoller?.cancel();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('consulta_activa_id');
-    ActiveConsultationService.instance.limpiar();
+    ActiveConsultationService.instance.limpiar(consultaId: widget.consultaId);
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(

@@ -129,6 +129,8 @@ class ActiveConsultationService extends ChangeNotifier {
   int _pantallasConsultaAbiertas = 0;
   bool get ocultarBarGlobal => _pantallasConsultaAbiertas > 0;
 
+  int _revision = 0;
+  final Set<int> _consultasTerminadas = {};
   Future<void>? _refreshFuture;
   Timer? _pollTimer;
   String? _medicoId;
@@ -140,11 +142,12 @@ class ActiveConsultationService extends ChangeNotifier {
   Future<bool> reservarAceptacion(String medicoId) async {
     if (_reservandoAceptacion || medicoId.isEmpty) return false;
     _reservandoAceptacion = true;
+    final revision = _revision;
     try {
       final res = await http
           .get(Uri.parse('$API_URL/medicos/$medicoId/consulta_en_curso'))
           .timeout(const Duration(seconds: 8));
-      if (res.statusCode != 200) {
+      if (res.statusCode != 200 || revision != _revision) {
         _reservandoAceptacion = false;
         return false;
       }
@@ -189,13 +192,16 @@ class ActiveConsultationService extends ChangeNotifier {
 
   Future<void> _refrescarInterno(String medicoId) async {
     _medicoId = medicoId;
+    final revision = _revision;
     try {
       final res = await http.get(
         Uri.parse('$API_URL/medicos/$medicoId/consulta_en_curso'),
       );
-      if (res.statusCode != 200) return;
+      if (res.statusCode != 200 || revision != _revision) return;
       final data = jsonDecode(res.body) as Map<String, dynamic>;
-      if (data['activa'] == true) {
+      if (data['activa'] == true &&
+          !_consultasTerminadas.contains(
+              int.tryParse(data['consulta_id']?.toString() ?? ''))) {
         _current = ActiveConsultationInfo.fromJson(data);
         _asegurarPolling();
       } else {
@@ -222,7 +228,13 @@ class ActiveConsultationService extends ChangeNotifier {
 
   /// Se llama cuando la consulta termina/se cancela desde su propia
   /// pantalla, para que la barra/tarjeta global desaparezcan al instante.
-  void limpiar() {
+  void limpiar({int? consultaId}) {
+    _revision++;
+    _refreshFuture = null;
+    if (consultaId != null) _consultasTerminadas.add(consultaId);
+    if (consultaId != null &&
+        _current != null &&
+        _current!.consultaId != consultaId) return;
     _current = null;
     _detenerPolling();
     notifyListeners();

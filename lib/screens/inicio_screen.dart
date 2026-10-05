@@ -159,8 +159,19 @@ class _InicioScreenState extends State<InicioScreen>
     }
     if (_consultaActivaAnteriorId == null) return;
     _consultaActivaAnteriorId = null;
+    _restaurarMapaSinConsulta();
     _cargarStats();
     _cargarConsultaDomicilioMapa();
+  }
+
+  void _restaurarMapaSinConsulta() {
+    if (!mounted || !_mapReady ||
+        _consultaDomicilioMapa != null || _teleconsultasMapa.isNotEmpty) return;
+    final ubicacion = _ubicacionActualMapa;
+    if (ubicacion == null) return;
+    unawaited(_mapController.animateCamera(
+      CameraUpdate.newLatLngZoom(ubicacion, 14.5),
+    ));
   }
 
   // --------------------------------------------------------
@@ -339,6 +350,7 @@ class _InicioScreenState extends State<InicioScreen>
           _mostrandoConsultaMapa = teleconsultas.isNotEmpty;
         }
       });
+      if (changed && teleconsultas.isEmpty) _restaurarMapaSinConsulta();
       if (_consultaDomicilioMapa == null &&
           teleconsultas.isNotEmpty &&
           changed) {
