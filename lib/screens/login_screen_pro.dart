@@ -10,6 +10,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../widgets/docya_snackbar.dart';
 import '../globals.dart';
 import '../services/auth_service.dart';
+import '../services/biometric_login_service.dart';
 import '../services/active_consultation_service.dart';
 import '../services/consulta_navigation.dart';
 import 'cuenta_en_revision_screen.dart';
@@ -36,7 +37,11 @@ class _LoginScreenProState extends State<LoginScreenPro>
   final _formKey = GlobalKey<FormState>();
   bool _loading = false;
   bool _showPassword = false;
+  bool _biometricAvailable = false;
+  bool _biometricConfigured = false;
+  bool _rememberBiometric = false;
   final _auth = AuthService();
+  final _biometricLogin = BiometricLoginService();
 
   late AnimationController _controller;
   late Animation<double> _fadeAnim;
@@ -61,6 +66,19 @@ class _LoginScreenProState extends State<LoginScreenPro>
       CurvedAnimation(parent: _controller, curve: Curves.easeOut),
     );
     _controller.forward();
+    _loadBiometricLoginOption();
+  }
+
+  Future<void> _loadBiometricLoginOption() async {
+    if (!Platform.isAndroid) return;
+    final available = await _biometricLogin.isAvailable();
+    final configured = available && await _biometricLogin.hasSavedCredentials();
+    if (!mounted) return;
+    setState(() {
+      _biometricAvailable = available;
+      _biometricConfigured = configured;
+      _rememberBiometric = configured;
+    });
   }
 
   @override
@@ -213,13 +231,45 @@ class _LoginScreenProState extends State<LoginScreenPro>
 
   void _submit() async {
     if (!_formKey.currentState!.validate()) return;
+    await _loginWithCredentials(_usuario.text.trim(), _password.text.trim(),
+        saveBiometric: _biometricAvailable && _rememberBiometric);
+  }
+
+  Future<void> _submitWithBiometrics() async {
+    if (_loading) return;
     setState(() => _loading = true);
+    final authenticated = await _biometricLogin.authenticate();
+    if (!mounted) return;
+    if (!authenticated) {
+      setState(() => _loading = false);
+      return;
+    }
+
+    final credentials = await _biometricLogin.readCredentials();
+    if (credentials == null) {
+      setState(() {
+        _loading = false;
+        _biometricConfigured = false;
+        _rememberBiometric = false;
+      });
+      return;
+    }
+    await _loginWithCredentials(credentials.$1, credentials.$2,
+        saveBiometric: true, alreadyLoading: true);
+  }
+
+  Future<void> _loginWithCredentials(
+    String username,
+    String password, {
+    required bool saveBiometric,
+    bool alreadyLoading = false,
+  }) async {
+    if (!alreadyLoading) setState(() => _loading = true);
     debugPrint("🔐 Login pro: iniciando request");
 
-    final loginData =
-        await _auth.loginMedico(_usuario.text.trim(), _password.text.trim());
+    final loginData = await _auth.loginMedico(username, password);
 
-    setState(() => _loading = false);
+    if (mounted) setState(() => _loading = false);
     debugPrint("🔐 Login pro: respuesta recibida ok=${loginData != null}");
 
     if (!mounted) return;
@@ -229,7 +279,7 @@ class _LoginScreenProState extends State<LoginScreenPro>
         context,
         MaterialPageRoute(
           builder: (_) => CuentaEnRevisionScreen(
-            email: _usuario.text.trim(),
+            email: username,
           ),
         ),
       );
@@ -237,6 +287,23 @@ class _LoginScreenProState extends State<LoginScreenPro>
     }
 
     if (loginData != null && loginData['ok'] != false) {
+      if (Platform.isAndroid) {
+        try {
+          if (saveBiometric) {
+            await _biometricLogin.saveCredentials(username, password);
+          } else {
+            await _biometricLogin.clearCredentials();
+          }
+          if (mounted) {
+            setState(() {
+              _biometricConfigured = saveBiometric;
+              _rememberBiometric = saveBiometric;
+            });
+          }
+        } catch (e) {
+          debugPrint('No se pudo guardar el acceso biométrico: $e');
+        }
+      }
       await _finishSuccessfulLogin(loginData);
     } else {
       DocYaSnackbar.show(
@@ -545,6 +612,50 @@ class _LoginScreenProState extends State<LoginScreenPro>
                               ? 'Mínimo 6 caracteres'
                               : null,
                         ),
+                        if (_biometricAvailable) ...[
+                          const SizedBox(height: 8),
+                          CheckboxListTile(
+                            value: _rememberBiometric,
+                            onChanged: _loading
+                                ? null
+                                : (value) => setState(
+                                      () => _rememberBiometric = value ?? false,
+                                    ),
+                            contentPadding: EdgeInsets.zero,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            activeColor: ProPalette.primary,
+                            title: Text(
+                              'Recordar acceso con huella en este dispositivo',
+                              style: GoogleFonts.manrope(
+                                color: ProPalette.textMuted,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (_biometricConfigured) ...[
+                          const SizedBox(height: 4),
+                          OutlinedButton.icon(
+                            onPressed: _loading ? null : _submitWithBiometrics,
+                            icon: const Icon(Icons.fingerprint_rounded),
+                            label: Text(
+                              'Ingresar con huella',
+                              style: GoogleFonts.manrope(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: ProPalette.primary,
+                              minimumSize: const Size(double.infinity, 52),
+                              side: BorderSide(
+                                color: ProPalette.primary.withOpacity(0.55),
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                            ),
+                          ),
+                        ],
                         Align(
                           alignment: Alignment.centerRight,
                           child: TextButton(

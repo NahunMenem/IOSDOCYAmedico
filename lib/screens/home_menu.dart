@@ -88,19 +88,8 @@ class _HomeMenuState extends State<HomeMenu> {
 
   Future<void> _mostrarPerfilProfesionalSiCorresponde() async {
     if (!mounted || _perfilProfesionalPromptMostrado) return;
+    _perfilProfesionalPromptMostrado = true;
     final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool('docya_pro_perfil_profesional_prompt_v1') ?? false) {
-      _mostrarComoFuncionaProSiCorresponde();
-      return;
-    }
-
-    // No interrumpimos a un médico que ya se declaró disponible. Puede abrir
-    // el perfil cuando termine la atención, como también sucede en las apps
-    // anteriores que no conocen este flujo.
-    if (prefs.getBool('disponible') ?? false) {
-      _mostrarComoFuncionaProSiCorresponde();
-      return;
-    }
 
     try {
       final token = prefs.getString('token') ??
@@ -132,56 +121,120 @@ class _HomeMenuState extends State<HomeMenu> {
           (!noSpecialty && specialties.isEmpty) ||
           hasUnspecifiedTraining;
       if (!needsProfile) {
-        await prefs.setBool('docya_pro_perfil_profesional_prompt_v1', true);
         _mostrarComoFuncionaProSiCorresponde();
         return;
       }
-      _perfilProfesionalPromptMostrado = true;
-      if (!mounted) return;
+
       await showDialog<void>(
         context: context,
         barrierDismissible: false,
-        builder: (dialogContext) => AlertDialog(
-          backgroundColor: ProPalette.bgSurface,
-          title: Text(
-            'Completá tu perfil profesional',
-            style: GoogleFonts.manrope(
-              color: ProPalette.textMain,
-              fontWeight: FontWeight.w800,
+        builder: (dialogContext) => Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+            decoration: BoxDecoration(
+              color: ProPalette.bgSurface,
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(color: ProPalette.accent.withOpacity(0.22)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.3),
+                  blurRadius: 30,
+                  offset: const Offset(0, 14),
+                ),
+              ],
             ),
-          ),
-          content: Text(
-            'Actualizá matrículas, especialidades y formación. Tus recetas, certificados y consultas siguen funcionando como siempre.',
-            style: GoogleFonts.manrope(
-              color: ProPalette.textMuted,
-              height: 1.45,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Más tarde'),
-            ),
-            FilledButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        PerfilProfesionalScreen(medicoId: widget.userId),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: ProPalette.accent.withOpacity(0.14),
+                    borderRadius: BorderRadius.circular(17),
                   ),
-                );
-              },
-              child: const Text('Completar ahora'),
+                  child: const Icon(
+                    PhosphorIconsRegular.identificationCard,
+                    color: ProPalette.accent,
+                    size: 27,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  'Completá tu perfil profesional',
+                  style: GoogleFonts.manrope(
+                    color: ProPalette.textMain,
+                    fontSize: 20,
+                    height: 1.2,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Revisá tu matrícula, especialidad y formación para mantener tus datos profesionales actualizados. Si no tenés una especialidad para informar, podés declararlo en tu perfil.',
+                  style: GoogleFonts.manrope(
+                    color: ProPalette.textMuted,
+                    fontSize: 14,
+                    height: 1.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 22),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () {
+                      Navigator.pop(dialogContext);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => PerfilProfesionalScreen(
+                            medicoId: widget.userId,
+                          ),
+                        ),
+                      );
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: ProPalette.accent,
+                      foregroundColor: ProPalette.bgBase,
+                      minimumSize: const Size.fromHeight(50),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      textStyle: GoogleFonts.manrope(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 14,
+                      ),
+                    ),
+                    child: const Text('Completar ahora'),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    style: TextButton.styleFrom(
+                      foregroundColor: ProPalette.textMuted,
+                      minimumSize: const Size.fromHeight(46),
+                      textStyle: GoogleFonts.manrope(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                    child: const Text('Recordar más tarde'),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       );
-      await prefs.setBool('docya_pro_perfil_profesional_prompt_v1', true);
     } catch (_) {
-      // Es un complemento de la nueva app: un error de red jamás debe afectar
-      // el inicio de sesión ni una consulta disponible.
+      // Un error al cargar el perfil no debe bloquear el ingreso del médico.
     } finally {
       _mostrarComoFuncionaProSiCorresponde();
     }

@@ -20,6 +20,7 @@ class PerfilProfesionalScreen extends StatefulWidget {
 
 class _PerfilProfesionalScreenState extends State<PerfilProfesionalScreen> {
   bool _loading = true, _saving = false, _pending = false;
+  bool _declaraSinEspecialidad = false;
   Map<String, dynamic> _legacy = const {};
   List<Map<String, dynamic>> _licenses = [],
       _specialties = [],
@@ -61,6 +62,7 @@ class _PerfilProfesionalScreenState extends State<PerfilProfesionalScreen> {
         _licenses = _maps(data['matriculas']);
         _specialties = _maps(data['especialidades']);
         _subspecialties = _maps(data['subespecialidades']);
+        _declaraSinEspecialidad = data['declara_sin_especialidad'] == true;
         _pending = data['migration_pending'] == true;
         _loading = false;
       });
@@ -99,6 +101,59 @@ class _PerfilProfesionalScreenState extends State<PerfilProfesionalScreen> {
 
   void _notice(String title, String message, SnackType type) =>
       DocYaSnackbar.show(context, title: title, message: message, type: type);
+
+  Future<void> _guardarDeclaracionSinEspecialidad(bool value) async {
+    final saved = await _send(
+      'PUT',
+      '/auth/medico/${widget.medicoId}/credenciales/perfil',
+      {'declara_sin_especialidad': value},
+    );
+    if (saved && mounted) {
+      _notice(
+        'Perfil actualizado',
+        value
+            ? 'Registramos que no tenés una especialidad para informar.'
+            : 'Ya podés cargar una especialidad en tu perfil.',
+        SnackType.success,
+      );
+    }
+  }
+
+  Widget _sinEspecialidadCard() => ProGlassCard(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            const Icon(
+              PhosphorIconsRegular.info,
+              color: ProPalette.accent,
+              size: 21,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'No tengo una especialidad para informar',
+                    style: _font(size: 14, weight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Podés agregarla más adelante si comenzás una formación.',
+                    style: _font(color: ProPalette.textMuted, size: 12, height: 1.4),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Switch.adaptive(
+              value: _declaraSinEspecialidad,
+              activeTrackColor: ProPalette.accent,
+              onChanged: _saving ? null : _guardarDeclaracionSinEspecialidad,
+            ),
+          ],
+        ),
+      );
 
   Future<void> _addLicense() async {
     final draft = await Navigator.of(context).push<_LicenseDraft>(
@@ -242,9 +297,10 @@ class _PerfilProfesionalScreenState extends State<PerfilProfesionalScreen> {
                             action: '+ Agregar especialidad',
                             onAction: () => _addTraining(),
                             children: [
-                              if (_specialties.isEmpty)
-                                _empty(
-                                    'Todavía no registraste especialidades.'),
+                              if (_specialties.isEmpty) ...[
+                                _empty('Todavía no registraste especialidades.'),
+                                _sinEspecialidadCard(),
+                              ],
                               ..._specialties.map(
                                   (item) => _trainingCard(item, sub: false)),
                             ]),

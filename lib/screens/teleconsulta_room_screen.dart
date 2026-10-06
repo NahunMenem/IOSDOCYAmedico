@@ -378,7 +378,9 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-        builder: (_) => const TeleconsultaFinalizadaMedicoScreen(),
+        builder: (_) => TeleconsultaFinalizadaMedicoScreen(
+          medicoId: widget.medicoId,
+        ),
       ),
     );
   }
@@ -443,28 +445,54 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: const Color(0xFF102730),
+      barrierColor: Colors.black.withOpacity(0.42),
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       builder: (sheetContext) => SafeArea(
+        top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Problemas de conexión',
-                style: GoogleFonts.manrope(
-                  color: _textMain,
-                  fontSize: 19,
-                  fontWeight: FontWeight.w900,
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF789099).withOpacity(0.7),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
                 ),
               ),
-              const SizedBox(height: 5),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Contactar al paciente',
+                      style: GoogleFonts.manrope(
+                        color: _textMain,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Cerrar',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                    icon: const Icon(Icons.close_rounded),
+                    color: _textMain,
+                  ),
+                ],
+              ),
               Text(
                 _tieneTelefono
-                    ? 'Contactá a $_pacienteAtendido sin finalizar la teleconsulta.'
+                    ? 'Si tenés problemas con la videollamada, podés seguir en contacto con $_pacienteAtendido por otro medio. La teleconsulta continúa activa.'
                     : 'El paciente no tiene un teléfono disponible para contacto.',
                 style: GoogleFonts.manrope(
                   color: const Color(0xFF9FB6BD),
@@ -473,11 +501,11 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
               Row(
                 children: [
                   Expanded(
-                    child: OutlinedButton.icon(
+                    child: FilledButton.icon(
                       onPressed: _tieneTelefono
                           ? () async {
                               Navigator.of(sheetContext).pop();
@@ -485,11 +513,15 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                             }
                           : null,
                       icon: const Icon(PhosphorIconsRegular.phoneCall),
-                      label: const Text('Llamar'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: _textMain,
-                        minimumSize: const Size.fromHeight(50),
-                        side: const BorderSide(color: Color(0xFF42616B)),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('Llamar por teléfono'),
+                      ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF14865A),
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size.fromHeight(52),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
                       ),
                     ),
                   ),
@@ -503,11 +535,15 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                             }
                           : null,
                       icon: const Icon(PhosphorIconsRegular.whatsappLogo),
-                      label: const Text('WhatsApp'),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('Abrir WhatsApp'),
+                      ),
                       style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF25D366),
+                        backgroundColor: const Color(0xFF20C96B),
                         foregroundColor: const Color(0xFF04232A),
-                        minimumSize: const Size.fromHeight(50),
+                        minimumSize: const Size.fromHeight(52),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
                       ),
                     ),
                   ),
@@ -853,90 +889,103 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                 Positioned.fill(child: _permissionRequired()),
               if (!_loading && !_permissionsBlocked && !_finalizando)
                 Positioned(
-                  left: 0,
-                  right: 0,
+                  left: 12,
+                  right: 12,
                   bottom: 18,
-                  child: Center(
-                    child: Material(
-                      color: const Color(0xFF102730).withOpacity(0.92),
-                      shape: const StadiumBorder(),
-                      child: InkWell(
-                        onTap: _abrirContactoPaciente,
-                        customBorder: const StadiumBorder(),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 13,
-                            vertical: 11,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: _abrirHerramientasClinicas,
+                          icon: const Icon(
+                            PhosphorIconsRegular.plusCircle,
+                            size: 18,
                           ),
-                          child: Icon(
-                            PhosphorIconsRegular.phoneDisconnect,
-                            color: _tieneTelefono
-                                ? _primary
-                                : const Color(0xFF9FB6BD),
-                            size: 20,
+                          label: Text(
+                            'Herramientas',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.manrope(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 12,
+                            ),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _primary,
+                            foregroundColor: _textDark,
+                            elevation: 0,
+                            minimumSize: const Size(0, 50),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(999),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                ),
-              if (!_loading && !_permissionsBlocked && !_finalizando)
-                Positioned(
-                  left: 16,
-                  bottom: 18,
-                  child: ElevatedButton.icon(
-                    onPressed: _abrirHerramientasClinicas,
-                    icon: const Icon(PhosphorIconsRegular.plusCircle, size: 19),
-                    label: Text(
-                      'Herramientas',
-                      style: GoogleFonts.manrope(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 13,
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 102,
+                        height: 50,
+                        child: Material(
+                          color: const Color(0xFF102730).withOpacity(0.96),
+                          shape: const StadiumBorder(),
+                          child: InkWell(
+                            onTap: _abrirContactoPaciente,
+                            customBorder: const StadiumBorder(),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  PhosphorIconsRegular.phoneCall,
+                                  color: _tieneTelefono
+                                      ? _primary
+                                      : const Color(0xFF9FB6BD),
+                                  size: 17,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  'Contactar',
+                                  style: GoogleFonts.manrope(
+                                    color: _textMain,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _primary,
-                      foregroundColor: _textDark,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 11,
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: _finalizar,
+                          icon: const Icon(
+                            PhosphorIconsRegular.checkCircle,
+                            size: 18,
+                          ),
+                          label: Text(
+                            'Finalizar',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.manrope(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 12,
+                            ),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFf87171),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            minimumSize: const Size(0, 50),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          ),
+                        ),
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                  ),
-                ),
-              if (!_loading && !_permissionsBlocked && !_finalizando)
-                Positioned(
-                  right: 16,
-                  bottom: 18,
-                  child: ElevatedButton.icon(
-                    onPressed: _finalizar,
-                    icon: const Icon(
-                      PhosphorIconsRegular.checkCircle,
-                      size: 19,
-                    ),
-                    label: Text(
-                      'Finalizar',
-                      style: GoogleFonts.manrope(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 13,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFf87171),
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 11,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
+                    ],
                   ),
                 ),
               if (_loading || _finalizando)

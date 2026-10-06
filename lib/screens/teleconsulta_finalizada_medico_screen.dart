@@ -1,13 +1,38 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'home_menu.dart';
 
 class TeleconsultaFinalizadaMedicoScreen extends StatelessWidget {
-  const TeleconsultaFinalizadaMedicoScreen({super.key});
+  final int medicoId;
 
-  static const _primary  = Color(0xFF25D7C8);
-  static const _secondary = Color(0xFF14B8A6);
-  static const _bgBase   = Color(0xFF06161D);
+  const TeleconsultaFinalizadaMedicoScreen({
+    super.key,
+    required this.medicoId,
+  });
+
+  Future<void> _volverAlInicio(BuildContext context) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('consulta_activa_id');
+    final idGuardado = (prefs.getString('medico_id') ?? '').trim();
+    final nombre = (prefs.getString('medico_nombre') ?? 'Profesional').trim();
+    if (!context.mounted) return;
+
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(
+        builder: (_) => HomeMenu(
+          userId: idGuardado.isNotEmpty ? idGuardado : medicoId.toString(),
+          nombreUsuario: nombre.isNotEmpty ? nombre : 'Profesional',
+        ),
+      ),
+      (route) => false,
+    );
+  }
+
+  static const _primary = Color(0xFF25D7C8);
+  static const _bgBase = Color(0xFF06161D);
   static const _textMain = Color(0xFFE5F6F8);
   static const _textMuted = Color(0xFF9FB6BD);
   static const _textDark = Color(0xFF04232A);
@@ -79,8 +104,7 @@ class TeleconsultaFinalizadaMedicoScreen extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: Colors.white.withOpacity(0.07),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                          color: Colors.white.withOpacity(0.12)),
+                      border: Border.all(color: Colors.white.withOpacity(0.12)),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withOpacity(0.14),
@@ -114,8 +138,7 @@ class TeleconsultaFinalizadaMedicoScreen extends StatelessWidget {
 
                   // ── Botón volver al inicio ─────────────────────────────
                   ElevatedButton.icon(
-                    onPressed: () => Navigator.of(context)
-                        .popUntil((route) => route.isFirst),
+                    onPressed: () => _volverAlInicio(context),
                     icon: const Icon(PhosphorIconsRegular.house),
                     label: const Text('Volver al inicio'),
                     style: ElevatedButton.styleFrom(
