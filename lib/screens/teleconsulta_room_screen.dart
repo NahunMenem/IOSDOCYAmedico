@@ -17,6 +17,7 @@ import '../services/active_consultation_service.dart';
 import '../widgets/livekit_native_room.dart';
 import 'certificado_screen.dart';
 import 'historia_clinica_screen.dart';
+import 'login_screen_pro.dart';
 import 'medicacion_plan_screen.dart';
 import 'receta_screen.dart';
 import 'recetario_orden_screen.dart';
@@ -68,6 +69,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
   bool _loading = true;
   bool _permissionsBlocked = false;
   bool _finalizando = false;
+  String? _closeToken;
   bool _cerrada = false;
   bool _statusInFlight = false;
   int _skipStatusPolls = 0;
@@ -291,6 +293,9 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
       }
       if (res.statusCode != 200 || !mounted) return false;
       final data = jsonDecode(res.body) as Map<String, dynamic>;
+      if (data['close_token'] case final String token when token.isNotEmpty) {
+        _closeToken = token;
+      }
       await _applyRoom(data);
       if (data['estado'] == 'finalizada') {
         await _goToFinished();
@@ -390,24 +395,31 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     setState(() => _finalizando = true);
     try {
       final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('auth_token_medico') ?? '';
+      final token = (prefs.getString('auth_token_medico') ?? '').trim();
       final res = await http.post(
         Uri.parse('$API_URL/teleconsultas/${widget.consultaId}/finalizar'),
         headers: {
           'Content-Type': 'application/json',
           if (token.isNotEmpty) 'Authorization': 'Bearer $token',
         },
-        body: jsonEncode({'medico_id': widget.medicoId}),
-      );
-      if (!mounted) return;
+        body: jsonEncode({
+          'medico_id': widget.medicoId,
+          if (_closeToken != null) 'close_token': _closeToken,
+        }),
+      ).timeout(const Duration(seconds: 15));
+      if (!mounted || _cerrada) return;
       if (res.statusCode == 200) {
         await _goToFinished();
-      } else {
-        final finalizada = await _fetchStatus();
-        if (!finalizada && mounted) _showFinalizarError();
+      } else if (res.statusCode == 401 || res.statusCode == 403) {
+        _showFinalizarError(needsLogin: true);
+      } else if (!await _fetchStatus() && mounted && !_cerrada) {
+        _showFinalizarError();
       }
     } catch (_) {
-      if (mounted) _showFinalizarError();
+      // La API pudo haber confirmado el cierre antes de perderse la respuesta.
+      if (mounted && !_cerrada && !await _fetchStatus() && mounted && !_cerrada) {
+        _showFinalizarError();
+      }
     } finally {
       if (mounted) setState(() => _finalizando = false);
     }
@@ -556,19 +568,22 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     );
   }
 
-  void _showFinalizarError() {
+  void _showFinalizarError({bool needsLogin = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: const Color(0xFF102730),
-        content: const Text(
-          'No pudimos confirmar el cierre. La teleconsulta puede seguir activa.',
-        ),
+        content: Text(needsLogin
+            ? 'Volvé a iniciar sesión para retomar y cerrar la teleconsulta.'
+            : 'El cierre todavía no está confirmado. Podés reintentar desde esta sala.'),
         action: SnackBarAction(
-          label: 'Salir al inicio',
+          label: needsLogin ? 'Iniciar sesión' : 'Reintentar cierre',
           textColor: _primary,
-          onPressed: () => Navigator.of(context).popUntil(
-            (route) => route.isFirst,
-          ),
+          onPressed: needsLogin
+              ? () => Navigator.of(context).pushAndRemoveUntil(
+                    MaterialPageRoute(builder: (_) => const LoginScreenPro()),
+                    (_) => false,
+                  )
+              : () => unawaited(_finalizar()),
         ),
       ),
     );
