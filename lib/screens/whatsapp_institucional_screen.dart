@@ -1,0 +1,247 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../globals.dart';
+
+Uri _chatUrl(int consultaId) =>
+    Uri.parse('$API_URL/teleconsultas/$consultaId/whatsapp-institucional');
+
+Future<Map<String, String>> _headers() async {
+  final prefs = await SharedPreferences.getInstance();
+  final token = prefs.getString('auth_token_medico') ?? '';
+  return {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'};
+}
+
+Future<bool> whatsappInstitucionalDisponible(int consultaId) async {
+  try {
+    final response = await http.get(_chatUrl(consultaId), headers: await _headers())
+        .timeout(const Duration(seconds: 5));
+    return response.statusCode == 200;
+  } catch (_) {
+    return false;
+  }
+}
+
+String _requestId() {
+  final random = Random.secure();
+  final bytes = List.generate(16, (_) => random.nextInt(256));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-'
+      '${hex.substring(16, 20)}-${hex.substring(20)}';
+}
+
+class WhatsappInstitucionalScreen extends StatefulWidget {
+  const WhatsappInstitucionalScreen({super.key, required this.consultaId});
+
+  final int consultaId;
+
+  @override
+  State<WhatsappInstitucionalScreen> createState() =>
+      _WhatsappInstitucionalScreenState();
+}
+
+class _WhatsappInstitucionalScreenState extends State<WhatsappInstitucionalScreen> {
+  final _composer = TextEditingController();
+  Timer? _timer;
+  bool _loading = true;
+  bool _refreshing = false;
+  bool _available = false;
+  bool _sending = false;
+  bool _canInvite = false;
+  bool _hasReply = false;
+  String? _feedback;
+  String? _pendingId;
+  String? _pendingBody;
+  List<Map<String, dynamic>> _messages = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+    _timer = Timer.periodic(const Duration(seconds: 4), (_) => _reload());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _composer.dispose();
+    super.dispose();
+  }
+
+  Future<void> _reload() async {
+    if (_refreshing) return;
+    _refreshing = true;
+    try {
+      final response = await http.get(_chatUrl(widget.consultaId),
+        headers: await _headers()).timeout(const Duration(seconds: 7));
+      if (!mounted) return;
+      if (response.statusCode != 200) {
+        setState(() {
+          _loading = false;
+          _available = false;
+          _messages = [];
+        });
+        return;
+      }
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      setState(() {
+        _loading = false;
+        _available = true;
+        _messages = (data['messages'] as List).cast<Map<String, dynamic>>();
+        _canInvite = data['can_invite'] == true;
+        _hasReply = data['has_reply'] == true;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _available = false;
+          _messages = [];
+        });
+      }
+    } finally {
+      _refreshing = false;
+    }
+  }
+
+  Future<void> _send({bool invite = false}) async {
+    if (_sending || !_available) return;
+    final text = invite ? '' : _composer.text.trim();
+    if (!invite && text.isEmpty) return;
+    final attempt = invite ? 'invite' : text;
+    if (_pendingBody != attempt) {
+      _pendingBody = attempt;
+      _pendingId = _requestId();
+    }
+    setState(() { _sending = true; _feedback = null; });
+    try {
+      final response = await http.post(
+        _chatUrl(widget.consultaId),
+        headers: await _headers(),
+        body: jsonEncode({'request_id': _pendingId, 'body': text, 'invite': invite}),
+      ).timeout(const Duration(seconds: 15));
+      if (!mounted) return;
+      final result = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode != 200) {
+        setState(() => _feedback = result['detail'] is String
+          ? result['detail'] as String : 'No se pudo procesar el mensaje.');
+        return;
+      }
+      final state = result['state'];
+      if (state == 'sent' || state == 'duplicate') {
+        if (!invite) _composer.clear();
+        _pendingId = null;
+        _pendingBody = null;
+      } else {
+        setState(() => _feedback = state == 'failed'
+            ? 'WhatsApp rechazó el envío.'
+            : 'El envío quedó sin confirmar. No lo reenvíes.');
+      }
+      await _reload();
+    } catch (_) {
+      if (mounted) setState(() => _feedback = 'No pudimos confirmar el envío. Revisá el historial antes de volver a escribir.');
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Widget _message(Map<String, dynamic> message) {
+    const statuses = {
+      'sent': 'Enviado',
+      'sending': 'Procesando',
+      'failed': 'Fallido',
+      'uncertain': 'Sin confirmar',
+    };
+    final outgoing = message['direction'] == 'outbound';
+    final status = statuses[message['state']];
+    return Align(
+      alignment: outgoing ? Alignment.centerRight : Alignment.centerLeft,
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(message['body'] as String),
+              if (status != null) Text(status, style: Theme.of(context).textTheme.labelSmall),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('WhatsApp de DocYa')),
+      body: SafeArea(
+        child: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : !_available
+            ? const Center(child: Padding(
+                padding: EdgeInsets.all(20),
+                child: Text('El chat institucional no está disponible para esta consulta.'),
+              ))
+            : Column(
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text('Usá este chat para ayudar al paciente a volver a la consulta.'),
+                  ),
+                  Expanded(
+                    child: ListView(
+                      reverse: true,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      children: _messages.reversed.map(_message).toList(),
+                    ),
+                  ),
+                  if (_feedback != null)
+                    Padding(padding: const EdgeInsets.all(12), child: Text(_feedback!)),
+                  if (_canInvite)
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: FilledButton(
+                        onPressed: _sending ? null : () => _send(invite: true),
+                        child: const Text('Enviar aviso para retomar la consulta'),
+                      ),
+                    )
+                  else if (_hasReply)
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          Expanded(child: TextField(
+                            controller: _composer,
+                            enabled: !_sending,
+                            maxLength: 1500,
+                            maxLines: 3,
+                            minLines: 1,
+                            decoration: const InputDecoration(hintText: 'Escribí tu mensaje'),
+                          )),
+                          IconButton(
+                            tooltip: 'Enviar',
+                            onPressed: _sending ? null : _send,
+                            icon: const Icon(Icons.send),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Text('El chat se habilita cuando el paciente responde al aviso.'),
+                    ),
+                ],
+              ),
+      ),
+    );
+  }
+}

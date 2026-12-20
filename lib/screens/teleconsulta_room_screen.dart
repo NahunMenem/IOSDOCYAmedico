@@ -23,6 +23,7 @@ import 'receta_screen.dart';
 import 'recetario_orden_screen.dart';
 import '../services/recetario_service.dart';
 import 'teleconsulta_finalizada_medico_screen.dart';
+import 'whatsapp_institucional_screen.dart';
 
 class TeleconsultaRoomScreen extends StatefulWidget {
   final int consultaId;
@@ -454,6 +455,7 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
   }
 
   Future<void> _abrirContactoPaciente() async {
+    final institucional = whatsappInstitucionalDisponible(widget.consultaId);
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: const Color(0xFF102730),
@@ -560,6 +562,30 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                     ),
                   ),
                 ],
+              ),
+              FutureBuilder<bool>(
+                future: institucional,
+                builder: (_, snapshot) {
+                  if (snapshot.data != true) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.of(sheetContext).pop();
+                          Navigator.of(context).push(MaterialPageRoute<void>(
+                            builder: (_) => WhatsappInstitucionalScreen(
+                              consultaId: widget.consultaId,
+                            ),
+                          ));
+                        },
+                        icon: const Icon(PhosphorIconsRegular.whatsappLogo),
+                        label: const Text('Contactar por WhatsApp de DocYa'),
+                      ),
+                    ),
+                  );
+                },
               ),
             ],
           ),
