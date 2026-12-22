@@ -25,6 +25,7 @@ import '../widgets/active_consultation_home_card.dart';
 import '../widgets/docya_snackbar.dart';
 import '../widgets/prioridad_teleconsultas_card.dart';
 import '../widgets/recordatorio_elementos_medico.dart';
+import 'dashboard_screen.dart';
 import 'teleconsulta_detalle_screen.dart';
 
 class InicioScreen extends StatefulWidget {
@@ -1793,53 +1794,57 @@ class _InicioScreenState extends State<InicioScreen>
       color: Colors.white.withOpacity(0.95),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       elevation: 5,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            Column(
-              children: [
-                Text(
-                  "Consultas",
-                  style: GoogleFonts.manrope(
-                    fontSize: 14,
-                    color: Colors.black54,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => abrirMisGanancias(context, widget.userId),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              Column(
+                children: [
+                  Text(
+                    "Consultas",
+                    style: GoogleFonts.manrope(
+                      fontSize: 14,
+                      color: Colors.black54,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  "$totalConsultas",
-                  style: GoogleFonts.manrope(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black87,
+                  const SizedBox(height: 5),
+                  Text(
+                    "$totalConsultas",
+                    style: GoogleFonts.manrope(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
                   ),
-                ),
-              ],
-            ),
-            Container(width: 1, height: 35, color: Colors.grey.shade300),
-            Column(
-              children: [
-                Text(
-                  "Ganancias",
-                  style: GoogleFonts.manrope(
-                    fontSize: 14,
-                    color: Colors.black54,
+                ],
+              ),
+              Container(width: 1, height: 35, color: Colors.grey.shade300),
+              Column(
+                children: [
+                  Text(
+                    "Ganancias",
+                    style: GoogleFonts.manrope(
+                      fontSize: 14,
+                      color: Colors.black54,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  "\$${totalGanancias.toString()}",
-                  style: GoogleFonts.manrope(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: const Color(0xFF14B8A6),
+                  const SizedBox(height: 5),
+                  Text(
+                    "\$${totalGanancias.toString()}",
+                    style: GoogleFonts.manrope(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: const Color(0xFF14B8A6),
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

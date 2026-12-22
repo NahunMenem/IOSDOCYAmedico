@@ -409,15 +409,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
                       title: 'Mis ganancias',
                       subtitle:
                           'Consulta ingresos semanales y saldo pendiente.',
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                DashboardScreen(medicoId: widget.medicoId),
-                          ),
-                        );
-                      },
+                      onTap: () => abrirMisGanancias(context, widget.medicoId),
                     ).animate().fadeIn(duration: 500.ms).slideY(begin: 0.12),
                     const SizedBox(height: 12),
                     _actionCard(

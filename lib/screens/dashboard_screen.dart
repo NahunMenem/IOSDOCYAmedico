@@ -5,9 +5,27 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../globals.dart';
 import 'regularizar_saldo_screen.dart';
+
+Future<void> abrirMisGanancias(BuildContext context, String medicoId) async {
+  try {
+    final abierta = await launchUrl(
+      Uri.https('www.docya.com.ar', '/miganancia'),
+      mode: LaunchMode.externalApplication,
+    );
+    if (abierta) return;
+  } on Exception catch (error) {
+    debugPrint('No se pudo abrir Mis ganancias en el navegador: $error');
+  }
+
+  if (!context.mounted) return;
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute(builder: (_) => DashboardScreen(medicoId: medicoId)),
+  );
+}
 
 class _TarifaDocYa {
   final String tipo;
