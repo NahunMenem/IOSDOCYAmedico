@@ -67,7 +67,9 @@ class ActiveConsultationBar extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              _tituloFor(info),
+                              service.retomarDomicilio
+                                  ? 'Domicilio en curso'
+                                  : _tituloFor(info),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -77,7 +79,9 @@ class ActiveConsultationBar extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              _subtituloFor(info),
+                              service.retomarDomicilio
+                                  ? 'Volver al domicilio'
+                                  : _subtituloFor(info),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(

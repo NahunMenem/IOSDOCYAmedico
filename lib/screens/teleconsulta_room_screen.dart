@@ -1,3 +1,4 @@
+import 'chat_medico_screen.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -8,7 +9,6 @@ import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -86,18 +86,6 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
 
   String get _pacienteAtendido =>
       _esPediatrica ? widget.pacienteMenorNombre : widget.pacienteNombre;
-
-  String get _telefonoPaciente {
-    final raw = widget.pacienteTelefono.trim();
-    if (raw.toLowerCase() == 'sin numero' ||
-        raw.toLowerCase() == 'sin número') {
-      return '';
-    }
-    return raw;
-  }
-
-  bool get _tieneTelefono =>
-      _telefonoPaciente.replaceAll(RegExp(r'\D'), '').length >= 7;
 
   String get _detallePacienteAtendido {
     if (!_esPediatrica) return '';
@@ -426,34 +414,6 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
     }
   }
 
-  Future<void> _llamarPaciente() async {
-    if (!_tieneTelefono) return;
-    final uri = Uri(scheme: 'tel', path: _telefonoPaciente);
-    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!opened && mounted) _mostrarErrorContacto();
-  }
-
-  Future<void> _escribirWhatsApp() async {
-    if (!_tieneTelefono) return;
-    final telefono = _telefonoPaciente.replaceAll(RegExp(r'\D'), '');
-    final mensaje = Uri.encodeComponent(
-      'Hola ${_pacienteAtendido}, soy tu médico de DocYa. '
-      'Tuvimos un inconveniente de conexión durante la teleconsulta.',
-    );
-    final opened = await launchUrl(
-      Uri.parse('https://wa.me/$telefono?text=$mensaje'),
-      mode: LaunchMode.externalApplication,
-    );
-    if (!opened && mounted) _mostrarErrorContacto();
-  }
-
-  void _mostrarErrorContacto() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-          content: Text('No se pudo abrir la aplicación de contacto.')),
-    );
-  }
-
   Future<void> _abrirContactoPaciente() async {
     final institucional = whatsappInstitucionalDisponible(widget.consultaId);
     await showModalBottomSheet<void>(
@@ -504,85 +464,46 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                   ),
                 ],
               ),
-              Text(
-                _tieneTelefono
-                    ? 'Si tenés problemas con la videollamada, podés seguir en contacto con $_pacienteAtendido por otro medio. La teleconsulta continúa activa.'
-                    : 'El paciente no tiene un teléfono disponible para contacto.',
-                style: GoogleFonts.manrope(
-                  color: const Color(0xFF9FB6BD),
-                  fontSize: 13,
-                  height: 1.4,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: _tieneTelefono
-                          ? () async {
-                              Navigator.of(sheetContext).pop();
-                              await _llamarPaciente();
-                            }
-                          : null,
-                      icon: const Icon(PhosphorIconsRegular.phoneCall),
-                      label: const FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text('Llamar por teléfono'),
-                      ),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF14865A),
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size.fromHeight(52),
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: _tieneTelefono
-                          ? () async {
-                              Navigator.of(sheetContext).pop();
-                              await _escribirWhatsApp();
-                            }
-                          : null,
-                      icon: const Icon(PhosphorIconsRegular.whatsappLogo),
-                      label: const FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text('Abrir WhatsApp'),
-                      ),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF20C96B),
-                        foregroundColor: const Color(0xFF04232A),
-                        minimumSize: const Size.fromHeight(52),
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
               FutureBuilder<bool>(
                 future: institucional,
                 builder: (_, snapshot) {
-                  if (snapshot.data != true) return const SizedBox.shrink();
+                  if (!snapshot.hasData) return const SizedBox.shrink();
+                  if (snapshot.data != true) {
+                    return const Padding(
+                      padding: EdgeInsets.only(top: 10),
+                      child: Text(
+                        'WhatsApp de DocYa no está disponible. Usá Abrir chat para comunicarte con el paciente.',
+                        style: TextStyle(color: Color(0xFF9FB6BD), fontSize: 12),
+                      ),
+                    );
+                  }
                   return Padding(
                     padding: const EdgeInsets.only(top: 10),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.of(sheetContext).pop();
-                          Navigator.of(context).push(MaterialPageRoute<void>(
-                            builder: (_) => WhatsappInstitucionalScreen(
-                              consultaId: widget.consultaId,
-                            ),
-                          ));
-                        },
-                        icon: const Icon(PhosphorIconsRegular.whatsappLogo),
-                        label: const Text('Contactar por WhatsApp de DocYa'),
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(sheetContext).pop();
+                            Navigator.of(context).push(MaterialPageRoute<void>(
+                              settings: RouteSettings(
+                                name: '/whatsapp-institucional/${widget.consultaId}',
+                              ),
+                              builder: (_) => WhatsappInstitucionalScreen(
+                                consultaId: widget.consultaId,
+                              ),
+                            ));
+                          },
+                          icon: const Icon(PhosphorIconsRegular.whatsappLogo),
+                          label: const Text('Contactar por WhatsApp de DocYa'),
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Los mensajes que envíes por acá le llegan al WhatsApp del paciente.',
+                          style: TextStyle(color: Color(0xFF9FB6BD), fontSize: 12),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
                     ),
                   );
                 },
@@ -976,11 +897,9 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(
-                                  PhosphorIconsRegular.phoneCall,
-                                  color: _tieneTelefono
-                                      ? _primary
-                                      : const Color(0xFF9FB6BD),
+                                const Icon(
+                                  PhosphorIconsRegular.whatsappLogo,
+                                  color: _primary,
                                   size: 17,
                                 ),
                                 const SizedBox(width: 5),
@@ -1052,6 +971,28 @@ class _TeleconsultaRoomScreenState extends State<TeleconsultaRoomScreen> {
                         ],
                       ),
                     ),
+                  ),
+                ),
+              if (!_finalizando)
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF102730),
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ChatMedicoScreen(
+                            consultaId: widget.consultaId,
+                            medicoId: widget.medicoId,
+                            nombreMedico: '',
+                          ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.chat_outlined),
+                    label: const Text('Abrir chat'),
                   ),
                 ),
             ],

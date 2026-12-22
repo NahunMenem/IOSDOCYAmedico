@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../widgets/documento_emitido_aviso.dart';
 import '../services/recetario_service.dart';
 import '../theme/docya_theme.dart';
 import '../widgets/docya_snackbar.dart';
@@ -229,15 +230,16 @@ class _RecetarioRecetaScreenState extends State<RecetarioRecetaScreen> {
         medicamentos: _medicamentos,
       );
 
+      if (!mounted) return;
+      await mostrarAvisoDocumentoEmitido(context, 'receta', result.id);
+      if (!mounted) return;
+
       final ok = await launchUrl(Uri.parse(result.htmlUrl),
           mode: LaunchMode.externalApplication);
       if (!ok) throw Exception('No se pudo abrir la receta generada.');
 
       if (!mounted) return;
       setState(() => _saving = false);
-      DocYaSnackbar.show(context,
-          title: 'Receta emitida',
-          message: 'La receta ya está disponible para revisar.');
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);

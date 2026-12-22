@@ -10,7 +10,7 @@ class UbicacionMedicoManager {
   final int medicoId;
   final int consultaId;
   final String baseUrl;
-  final ValueChanged<Position>? onPosition;
+  ValueChanged<Position>? onPosition;
 
   StreamSubscription<Position>? _sub;
   DateTime? _lastSentAt;

@@ -13,6 +13,7 @@ import '../services/consulta_navigation.dart';
 import '../services/expired_session_handler.dart';
 import '../widgets/docya_snackbar.dart';
 import '../widgets/pro_ui.dart';
+import 'chat_medico_screen.dart';
 import 'teleconsulta_room_screen.dart';
 
 class TeleconsultaDetalleScreen extends StatefulWidget {
@@ -33,7 +34,6 @@ class TeleconsultaDetalleScreen extends StatefulWidget {
 class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
   bool _aceptando = false;
   Map<String, dynamic>? _detalle;
-  int? _tarifaEstimada;
   int? _gananciaEstimada;
 
   Map<String, dynamic> get _data => _detalle ?? widget.consulta;
@@ -41,7 +41,7 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
   bool get _esDomicilio =>
       (_data['canal_atencion'] ?? '').toString() == 'domicilio';
 
-  bool get _cobraDirectoAlPaciente {
+  bool get _muestraImporteDomicilio {
     final metodo = (_data['metodo_pago'] ?? '').toString().toLowerCase();
     return metodo == 'efectivo' || metodo == 'transferencia';
   }
@@ -128,7 +128,8 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
             ? '$API_URL/consultas/${widget.consulta['id']}'
             : '$API_URL/teleconsultas/${widget.consulta['id']}?medico_id=${widget.medicoId}'),
         headers: {
-          'Authorization': 'Bearer ${(await SharedPreferences.getInstance()).getString('auth_token_medico') ?? ''}',
+          'Authorization':
+              'Bearer ${(await SharedPreferences.getInstance()).getString('auth_token_medico') ?? ''}',
         },
       );
       if (res.statusCode != 200 || !mounted) return;
@@ -155,22 +156,9 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
   }
 
   Future<void> _cargarTarifa() async {
-    final existente = int.tryParse(
-      (_data['monto_a_cobrar'] ?? _data['precio_final'] ?? '').toString(),
-    );
-    final gananciaExistente = int.tryParse(
-      (_data['monto_profesional'] ?? _data['neto_profesional'] ?? '')
-          .toString(),
-    );
-    if (existente != null && existente > 0) {
-      if (mounted) {
-        setState(() {
-          _tarifaEstimada = existente;
-          if (gananciaExistente != null && gananciaExistente > 0) {
-            _gananciaEstimada = gananciaExistente;
-          }
-        });
-      }
+    if (_data['monto_profesional'] != null ||
+        _data['neto_profesional'] != null) {
+      return;
     }
     final tipo = (_data['tipo'] ?? 'medico').toString().toLowerCase();
     final endpoint = tipo == 'enfermero'
@@ -180,26 +168,11 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
       final res = await http.get(Uri.parse('$API_URL$endpoint'));
       if (res.statusCode != 200 || !mounted) return;
       final body = jsonDecode(res.body) as Map<String, dynamic>;
-      final monto = int.tryParse(
-        (body['monto_final'] ?? body['tarifa_base'] ?? body['monto'] ?? '')
-            .toString(),
-      );
       final ganancia = int.tryParse(
         (body['monto_profesional'] ?? body['neto_profesional'] ?? '')
             .toString(),
       );
-      if (monto != null && monto > 0) {
-        setState(() {
-          // Si la consulta ya tiene un importe asignado, se respeta ese
-          // valor. El endpoint completa el neto profesional y sólo actúa
-          // como respaldo del total cuando la consulta aún no lo trae.
-          _tarifaEstimada =
-              existente != null && existente > 0 ? existente : monto;
-          _gananciaEstimada = gananciaExistente != null && gananciaExistente > 0
-              ? gananciaExistente
-              : ganancia;
-        });
-      }
+      if (ganancia != null) setState(() => _gananciaEstimada = ganancia);
     } catch (_) {}
   }
 
@@ -237,6 +210,7 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
     final activeService = ActiveConsultationService.instance;
     final permitido = await activeService.reservarAceptacion(
       widget.medicoId.toString(),
+      esTeleconsulta: !_esDomicilio,
     );
     if (!permitido) {
       if (!mounted) return;
@@ -255,6 +229,10 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('auth_token_medico') ?? '';
+      final domicilio = activeService.current;
+      final paralelo = !_esDomicilio &&
+          domicilio?.estado == 'en_camino' &&
+          domicilio?.esTeleconsulta == false;
       final res = await http.post(
         Uri.parse(
           _esDomicilio
@@ -265,8 +243,17 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
           'Content-Type': 'application/json',
           if (token.isNotEmpty) 'Authorization': 'Bearer $token',
         },
-        body: jsonEncode({'medico_id': widget.medicoId}),
+        body: jsonEncode({
+          'medico_id': widget.medicoId,
+          if (!_esDomicilio) 'admite_teleconsulta_en_camino': true,
+        }),
       );
+      if (res.statusCode == 200 && paralelo && domicilio != null) {
+        await activeService.guardarDomicilioParaRetomar(
+          widget.medicoId.toString(),
+          domicilio.consultaId,
+        );
+      }
       if (!mounted) return;
       setState(() => _aceptando = false);
 
@@ -324,7 +311,8 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
 
   Future<void> _entrar(Map<String, dynamic> data) async {
     if (data['medico_id']?.toString() != widget.medicoId.toString()) {
-      DocYaSnackbar.show(context, title: 'No disponible',
+      DocYaSnackbar.show(context,
+          title: 'No disponible',
           message: 'Esta teleconsulta fue tomada por otro médico.',
           type: SnackType.warning);
       return;
@@ -358,9 +346,18 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
   @override
   Widget build(BuildContext context) {
     final data = _data;
+    final honorarioConfirmado = int.tryParse(
+      (data['monto_profesional'] ?? data['neto_profesional'] ?? '').toString(),
+    );
+    final honorarioOfrecido =
+        honorarioConfirmado ?? (_esDomicilio ? _gananciaEstimada : null);
+    final importeDomicilio = int.tryParse(
+      (data['monto_a_cobrar'] ?? data['precio_final'] ?? '').toString(),
+    );
     final asignada =
         (data['estado'] == 'asignada' || data['estado'] == 'en_videollamada') &&
-        data['medico_id']?.toString() == widget.medicoId.toString();
+            data['medico_id']?.toString() == widget.medicoId.toString();
+    final consultaId = int.tryParse(data['id'].toString());
     final accent = _accent;
     final motivo = (data['motivo'] ?? '-').toString();
 
@@ -748,25 +745,32 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
                               value: '${data['paciente_edad']} años',
                             ),
                           ],
-                          if (_esDomicilio && _tarifaEstimada != null) ...[
+                          if (_esDomicilio &&
+                              _muestraImporteDomicilio &&
+                              importeDomicilio != null) ...[
                             _divider(),
                             _infoRow(
                               icon: PhosphorIconsRegular.currencyDollar,
-                              label: _cobraDirectoAlPaciente
-                                  ? 'Tarifa a cobrar'
-                                  : 'Valor de la consulta',
-                              value: _pesos(_tarifaEstimada!),
+                              label: (data['metodo_pago'] ?? '')
+                                          .toString()
+                                          .toLowerCase() ==
+                                      'efectivo'
+                                  ? 'Total a cobrar en efectivo'
+                                  : 'Total de la transferencia',
+                              value: _pesos(importeDomicilio),
                               valueColor: const Color(0xFF4ADE80),
                             ),
-                            if (_gananciaEstimada != null) ...[
-                              _divider(),
-                              _infoRow(
-                                icon: PhosphorIconsRegular.wallet,
-                                label: 'Tu ganancia estimada',
-                                value: _pesos(_gananciaEstimada!),
-                                valueColor: accent,
-                              ),
-                            ],
+                          ],
+                          if (honorarioOfrecido != null) ...[
+                            _divider(),
+                            _infoRow(
+                              icon: PhosphorIconsRegular.wallet,
+                              label: honorarioConfirmado == null
+                                  ? 'Tu honorario estimado'
+                                  : 'Tu honorario',
+                              value: _pesos(honorarioOfrecido),
+                              valueColor: accent,
+                            ),
                           ],
                           if (_esDomicilio && data['distancia_km'] != null) ...[
                             _divider(),
@@ -796,16 +800,36 @@ class _TeleconsultaDetalleScreenState extends State<TeleconsultaDetalleScreen> {
                 top: false,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
-                  child: _BotonAceptar(
-                    asignada: asignada,
-                    esDomicilio: _esDomicilio,
-                    aceptando: _aceptando,
-                    accent: accent,
-                    onTap: _aceptando
-                        ? null
-                        : asignada
-                            ? () => _entrar(data)
-                            : _aceptar,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (asignada && !_esDomicilio && consultaId != null)
+                        OutlinedButton.icon(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ChatMedicoScreen(
+                                consultaId: consultaId,
+                                medicoId: widget.medicoId,
+                                nombreMedico: '',
+                              ),
+                            ),
+                          ),
+                          icon: const Icon(Icons.chat_outlined),
+                          label: const Text('Abrir chat'),
+                        ),
+                      _BotonAceptar(
+                        asignada: asignada,
+                        esDomicilio: _esDomicilio,
+                        aceptando: _aceptando,
+                        accent: accent,
+                        onTap: _aceptando
+                            ? null
+                            : asignada
+                                ? () => _entrar(data)
+                                : _aceptar,
+                      ),
+                    ],
                   ),
                 ),
               ),

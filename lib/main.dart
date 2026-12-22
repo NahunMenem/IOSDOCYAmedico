@@ -21,6 +21,7 @@ import 'utils/local_notifications.dart';
 import 'package:docya_pro/theme/docya_theme.dart';
 import 'screens/splash_pro.dart';
 import 'screens/chat_medico_screen.dart';
+import 'screens/whatsapp_institucional_screen.dart';
 import 'screens/teleconsultas_pendientes_screen.dart';
 import 'screens/livekit_poc_screen.dart';
 import 'widgets/active_consultation_bar.dart';
@@ -256,6 +257,7 @@ class NotificationService {
           _handlePush(initial, openedFromNotification: true);
         });
       });
+      WidgetsBinding.instance.ensureVisualUpdate();
     }
 
     FirebaseMessaging.onMessage.listen((msg) {
@@ -266,6 +268,10 @@ class NotificationService {
     });
 
     FirebaseMessaging.onMessageOpenedApp.listen((msg) {
+      if (msg.data['tipo'] == 'whatsapp_institucional_mensaje') {
+        _handlePush(msg, openedFromNotification: true);
+        return;
+      }
       debugPrint("📩 Push abierto desde background: ${msg.data}");
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _handlePush(msg, openedFromNotification: true);
@@ -410,11 +416,43 @@ class NotificationService {
     _handlePushData(data, openedFromNotification: openedFromNotification);
   }
 
+  static final _openingInstitutionalChats = <int>{};
+
   static Future<void> _handlePushData(
     Map<String, dynamic> data, {
     bool openedFromNotification = false,
   }) async {
     debugPrint("🧭 _handlePush: $data");
+
+    if (data['tipo'] == 'whatsapp_institucional_mensaje') {
+      final consultaId = int.tryParse(data['consulta_id']?.toString() ?? '');
+      if (!openedFromNotification ||
+          consultaId == null ||
+          !_openingInstitutionalChats.add(consultaId)) {
+        return;
+      }
+      try {
+        if (!await whatsappInstitucionalDisponible(consultaId, soloActiva: true)) {
+          return;
+        }
+        final navigator = navigatorKey.currentState;
+        if (navigator == null || !navigator.mounted) return;
+        final chatRoute = '/whatsapp-institucional/$consultaId';
+        var isOpen = false;
+        navigator.popUntil((route) {
+          isOpen = route.settings.name == chatRoute;
+          return true;
+        });
+        if (isOpen) return;
+        await navigator.push(MaterialPageRoute<void>(
+          settings: RouteSettings(name: chatRoute),
+          builder: (_) => WhatsappInstitucionalScreen(consultaId: consultaId),
+        ));
+      } finally {
+        _openingInstitutionalChats.remove(consultaId);
+      }
+      return;
+    }
 
     if (data["tipo"] == "confirmar_llegada") {
       if (openedFromNotification) {

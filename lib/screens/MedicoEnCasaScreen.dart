@@ -390,7 +390,7 @@ class _MedicoEnCasaScreenState extends State<MedicoEnCasaScreen>
   Future<void> _verificarPago() async {
     try {
       final url = Uri.parse(
-          "https://docya-railway-production.up.railway.app/consultas/${widget.consultaId}/estado_pago");
+          "$API_URL/consultas/${widget.consultaId}/estado_pago");
       final res = await http.get(url);
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);

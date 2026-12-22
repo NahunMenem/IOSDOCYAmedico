@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../widgets/documento_emitido_aviso.dart';
 import '../services/recetario_service.dart';
 import '../widgets/docya_snackbar.dart';
 
@@ -319,15 +320,9 @@ class _RecetaScreenState extends State<RecetaScreen> {
         medicamentos: _medicamentos,
       );
 
-      if (mounted) {
-        _showSnack(
-          'Receta generada',
-          'La receta digital ya esta lista para abrir.',
-          SnackType.success,
-        );
-      }
-
-      await Future<void>.delayed(const Duration(milliseconds: 450));
+      if (!mounted) return;
+      await mostrarAvisoDocumentoEmitido(context, 'receta', resultado.id);
+      if (!mounted) return;
 
       final uri = Uri.parse(resultado.htmlUrl);
       final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);

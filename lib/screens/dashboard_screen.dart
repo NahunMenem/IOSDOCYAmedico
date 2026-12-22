@@ -12,17 +12,13 @@ import 'regularizar_saldo_screen.dart';
 class _TarifaDocYa {
   final String tipo;
   final double monto;
-  final double montoFinal;
-  final double cargoGestion;
-  final String descripcion;
+  final double? honorarioFijo;
   final bool activa;
 
   const _TarifaDocYa({
     required this.tipo,
     required this.monto,
-    required this.montoFinal,
-    required this.cargoGestion,
-    required this.descripcion,
+    required this.honorarioFijo,
     required this.activa,
   });
 
@@ -30,15 +26,11 @@ class _TarifaDocYa {
     double numberValue(dynamic value) =>
         value is num ? value.toDouble() : double.tryParse('$value') ?? 0;
     final parsedMonto = numberValue(json['tarifa_base'] ?? json['monto']);
-    final parsedCargo = numberValue(json['cargo_gestion']);
-    final parsedFinal = numberValue(json['monto_final']);
 
     return _TarifaDocYa(
       tipo: (json['tipo'] ?? '').toString(),
       monto: parsedMonto,
-      montoFinal: parsedFinal > 0 ? parsedFinal : parsedMonto + parsedCargo,
-      cargoGestion: parsedCargo,
-      descripcion: (json['descripcion'] ?? '').toString(),
+      honorarioFijo: (json['honorario_fijo_ars'] as num?)?.toDouble(),
       activa: json['activa'] != false,
     );
   }
@@ -82,6 +74,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   double saldo = 0;
   double cobradoEfectivo = 0;
   double comisionEfectivoReal = 0;
+  bool comisionEfectivoInformada = false;
   double cobradoApp = 0;
   double porCobrar = 0;
   double comisionPendiente = 0;
@@ -104,16 +97,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   double get _factorComision => comisionPorcentaje / 100;
   double get _factorProfesional => 1 - _factorComision;
-  String get _comisionLabel => _formatPercent(comisionPorcentaje);
-  String get _profesionalLabel => _formatPercent(_factorProfesional * 100);
   // En efectivo el médico recibe el total, pero el registro de pago conserva
   // exactamente qué parte corresponde a DocYa (comisión y cargo de gestión).
   // Así el honorario nunca se calcula sobre ese cargo.
   double get _efectivoProfesional =>
       (cobradoEfectivo - comisionEfectivoReal).clamp(0, double.infinity);
   double get _comisionDocYaEfectivo => comisionPendiente;
-  double get _comisionEfectivoGenerada => comisionEfectivoReal > 0
-      ? comisionEfectivoReal
+  double get _comisionEfectivoGenerada => comisionEfectivoInformada
+      ? comisionEfectivoReal.clamp(0, double.infinity).toDouble()
       : cobradoEfectivo * _factorComision;
   double get _compensacionAplicada =>
       (_comisionEfectivoGenerada - _comisionDocYaEfectivo)
@@ -165,6 +156,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           cobradoEfectivo =
               _montoDesdeDetallePagos(data['detalle_pagos'], 'efectivo');
         }
+        comisionEfectivoInformada = data['comision_efectivo_real'] != null;
         comisionEfectivoReal = _toDouble(data['comision_efectivo_real']);
         cobradoApp = _toDouble(data['cobrado_app_neto_real']);
         if (cobradoApp == 0) {
@@ -255,17 +247,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
   String _tarifaLabel(String tipo) {
     switch (tipo) {
       case 'diurna':
-        return 'Medico a domicilio diurna';
+        return 'Médico a domicilio · Diurna\n(07:00–20:00)';
       case 'nocturna':
-        return 'Medico a domicilio nocturna';
+        return 'Médico a domicilio · Nocturna\n(20:00–07:00)';
       case 'diurna_enfermero':
-        return 'Enfermeria diurna';
+        return 'Enfermería diurna\n(07:00–20:00)';
       case 'nocturna_enfermero':
-        return 'Enfermeria nocturna';
+        return 'Enfermería nocturna\n(20:00–07:00)';
       case 'teleconsulta_diurna':
-        return 'Teleconsulta diurna (07:00 a 23:59)';
+        return 'Teleconsulta diurna\n(07:00–00:00)';
       case 'teleconsulta_nocturna':
-        return 'Teleconsulta nocturna (00:00 a 06:59)';
+        return 'Teleconsulta nocturna\n(00:00–07:00)';
       default:
         return tipo.replaceAll('_', ' ');
     }
@@ -294,12 +286,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (remaining > 1 && remaining % 3 == 1) buffer.write('.');
     }
     return '$sign\$${buffer.toString()}';
-  }
-
-  String _formatPercent(double value) {
-    final rounded = value.roundToDouble();
-    if ((value - rounded).abs() < 0.01) return rounded.toInt().toString();
-    return value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
   }
 
   @override
@@ -1164,7 +1150,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'El ajuste de efectivo incluye la comisión DocYa y, cuando corresponda, el cargo de gestión e IVA. Tu honorario se calcula sólo sobre la tarifa clínica.',
+                      'El efectivo que cobrás se concilia con el honorario registrado en cada consulta.',
                       style: GoogleFonts.manrope(
                         color: _ink,
                         fontSize: 13,
@@ -1275,8 +1261,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       _detailRow(
                           'Recibiste del paciente', _money(cobradoEfectivo)),
                       _detailRow(
-                        'DocYa: comisión y gestión',
-                        '-${_money(_comisionEfectivoGenerada)}',
+                        'Ajuste por cobros en efectivo',
+                        _money(-comisionEfectivoReal),
                         valueColor: const Color(0xFFF59E0B),
                       ),
                       _detailRow(
@@ -1453,27 +1439,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ],
                     ),
                     const SizedBox(height: 18),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: _primary.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: _primary.withValues(alpha: 0.22),
-                        ),
-                      ),
-                      child: Text(
-                        'Teleconsulta: la tarifa nocturna aplica de 00:00 a 06:59. Desde las 07:00 hasta las 23:59 rige la tarifa diurna.',
-                        style: GoogleFonts.manrope(
-                          color: _ink,
-                          fontSize: 12.5,
-                          height: 1.4,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
                     FutureBuilder<List<_TarifaDocYa>>(
                       future: tarifasFuture,
                       builder: (context, snapshot) {
@@ -1581,142 +1546,48 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _tarifaCard(_TarifaDocYa tarifa) {
-    final tarifaBase = tarifa.monto;
-    final tieneCargoGestion = tarifa.cargoGestion > 0;
-    final totalPaciente = tarifa.montoFinal;
-    final neto = tarifaBase * _factorProfesional;
-    final comision = tarifaBase * _factorComision;
-    final ingresoDocYa = comision + tarifa.cargoGestion;
+    final honorario = tarifa.honorarioFijo ?? tarifa.monto * _factorProfesional;
 
     return Container(
-      width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.035),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: _line),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
-                  _tarifaLabel(tarifa.tipo),
-                  style: GoogleFonts.manrope(
-                    color: _ink,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
+          Expanded(
+            child: Text(
+              _tarifaLabel(tarifa.tipo),
+              style: GoogleFonts.manrope(
+                color: _ink,
+                fontSize: 14,
+                fontWeight: FontWeight.w900,
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    _money(tieneCargoGestion ? totalPaciente : tarifaBase),
-                    style: GoogleFonts.manrope(
-                      color: _primary,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  if (tieneCargoGestion)
-                    Text(
-                      'Paga el paciente',
-                      style: GoogleFonts.manrope(
-                        color: _muted,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                ],
-              ),
-            ],
+            ),
           ),
-          if (tarifa.descripcion.trim().isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              tarifa.descripcion.trim(),
-              style: GoogleFonts.manrope(
-                color: _muted,
-                fontSize: 12,
-                height: 1.35,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-          if (tieneCargoGestion) ...[
-            const SizedBox(height: 8),
-            Text(
-              'Tarifa clínica: ${_money(tarifaBase)}. El cargo de ${_money(tarifa.cargoGestion)} (gestión e IVA) es de DocYa y no integra tu honorario.',
-              style: GoogleFonts.manrope(
-                color: _muted,
-                fontSize: 11.5,
-                height: 1.35,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-          const SizedBox(height: 12),
-          Row(
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Expanded(
-                child: _miniAmount(
-                  'Tu honorario: $_profesionalLabel% de tarifa clínica',
-                  _money(neto),
-                  _primary,
+              Text(
+                _money(honorario),
+                style: GoogleFonts.manrope(
+                  color: _primary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _miniAmount(
-                  tieneCargoGestion
-                      ? 'DocYa: $_comisionLabel% + gestión/IVA'
-                      : 'DocYa $_comisionLabel%',
-                  _money(ingresoDocYa),
-                  const Color(0xFFF59E0B),
+              Text(
+                'Honorario profesional',
+                style: GoogleFonts.manrope(
+                  color: _muted,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _miniAmount(String label, String value, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.manrope(
-              color: _muted,
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.manrope(
-              color: color,
-              fontSize: 14,
-              fontWeight: FontWeight.w900,
-            ),
           ),
         ],
       ),
@@ -1736,7 +1607,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       ),
       child: Text(
-        'Tu honorario es el $_profesionalLabel% de la tarifa clínica. El cargo de gestión e IVA queda en DocYa. Por la app recibís tu neto; en efectivo cobrás el total y luego se ajusta la parte de DocYa.',
+        'Consultá el honorario de cada atención antes de aceptarla. Si cobrás en efectivo, la diferencia se refleja en tu liquidación.',
         style: GoogleFonts.manrope(
           color: Colors.white,
           fontSize: 13,
@@ -1852,7 +1723,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
           consultasEfectivo: _consultasEfectivo,
           limiteSaldo: _limiteSaldoPendiente,
           tipoProfesional: tipo,
-          comisionPorcentaje: comisionPorcentaje,
         ),
       ),
     );

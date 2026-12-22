@@ -10,7 +10,6 @@ class RegularizarSaldoScreen extends StatelessWidget {
   final int consultasEfectivo;
   final double limiteSaldo;
   final String tipoProfesional;
-  final double comisionPorcentaje;
 
   const RegularizarSaldoScreen({
     super.key,
@@ -19,7 +18,6 @@ class RegularizarSaldoScreen extends StatelessWidget {
     required this.consultasEfectivo,
     required this.limiteSaldo,
     required this.tipoProfesional,
-    this.comisionPorcentaje = 20,
   });
 
   // Colores DocYa Pro — tema oscuro
@@ -38,15 +36,7 @@ class RegularizarSaldoScreen extends StatelessWidget {
 
   bool get _esEnfermero => tipoProfesional.toLowerCase().contains('enfer');
   String get _consultaPlural => _esEnfermero ? 'servicios' : 'consultas';
-  String get _comisionLabel {
-    final rounded = comisionPorcentaje.roundToDouble();
-    if ((comisionPorcentaje - rounded).abs() < 0.01) {
-      return rounded.toInt().toString();
-    }
-    return comisionPorcentaje
-        .toStringAsFixed(2)
-        .replaceFirst(RegExp(r'\.?0+$'), '');
-  }
+  bool get _tieneSaldoPendiente => saldoPendiente > 0;
 
   double get _usoLimite =>
       limiteSaldo <= 0 ? 0 : (saldoPendiente / limiteSaldo).clamp(0, 1);
@@ -101,12 +91,14 @@ class RegularizarSaldoScreen extends StatelessWidget {
             _howItWorksCard(),
             const SizedBox(height: 16),
             _balanceCard(),
-            const SizedBox(height: 16),
-            _methodCard(context),
-            const SizedBox(height: 16),
-            _protectionCard(),
-            const SizedBox(height: 18),
-            _payButton(context),
+            if (_tieneSaldoPendiente) ...[
+              const SizedBox(height: 16),
+              _methodCard(context),
+              const SizedBox(height: 16),
+              _protectionCard(),
+              const SizedBox(height: 18),
+              _payButton(context),
+            ],
           ],
         ),
       ),
@@ -209,7 +201,7 @@ class RegularizarSaldoScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E1A0A),
+        color: _tieneSaldoPendiente ? const Color(0xFF1E1A0A) : _cardBg,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.4)),
       ),
@@ -218,12 +210,12 @@ class RegularizarSaldoScreen extends StatelessWidget {
           Container(
             width: 48,
             height: 48,
-            decoration: const BoxDecoration(
-              color: _warning,
+            decoration: BoxDecoration(
+              color: _tieneSaldoPendiente ? _warning : _primaryDark,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
-              PhosphorIconsRegular.warning,
+            child: Icon(
+              _tieneSaldoPendiente ? PhosphorIconsRegular.warning : PhosphorIconsRegular.checkCircle,
               color: Colors.white,
               size: 26,
             ),
@@ -234,7 +226,7 @@ class RegularizarSaldoScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Tenes un saldo pendiente de regularizar',
+                  _tieneSaldoPendiente ? 'Tenés un saldo pendiente de regularizar' : 'Saldo al día',
                   style: GoogleFonts.manrope(
                     color: _ink,
                     fontSize: 17,
@@ -245,7 +237,7 @@ class RegularizarSaldoScreen extends StatelessWidget {
                 Text(
                   _money(saldoPendiente),
                   style: GoogleFonts.manrope(
-                    color: _danger,
+                    color: _tieneSaldoPendiente ? _danger : _primary,
                     fontSize: 30,
                     height: 1,
                     fontWeight: FontWeight.w900,
@@ -253,7 +245,9 @@ class RegularizarSaldoScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Este saldo corresponde a comisiones de $_consultaPlural cobrados en efectivo.',
+                  _tieneSaldoPendiente
+                      ? 'El saldo refleja los ajustes pendientes de tus cobros en efectivo.'
+                      : 'Estás al día con los ajustes de efectivo.',
                   style: GoogleFonts.manrope(
                     color: _ink,
                     fontSize: 13,
@@ -288,9 +282,9 @@ class RegularizarSaldoScreen extends StatelessWidget {
           _step(
             number: '2',
             icon: PhosphorIconsRegular.percent,
-            title: 'Ajuste DocYa ($_comisionLabel%)',
+            title: 'Ajuste por efectivo',
             subtitle:
-                'Guardamos el $_comisionLabel% como saldo pendiente de tu cuenta.',
+                'Si cobrás más que tu honorario, la diferencia se registra en tu saldo.',
             color: _danger,
           ),
           _stepArrow(),
@@ -375,7 +369,7 @@ class RegularizarSaldoScreen extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: _cardTitle('Tu saldo pendiente actual')),
+              Expanded(child: _cardTitle('Resumen de efectivo')),
               Text(
                 'Ver detalle',
                 style: GoogleFonts.manrope(
@@ -396,7 +390,7 @@ class RegularizarSaldoScreen extends StatelessWidget {
               final left = Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF2A1010),
+                  color: _tieneSaldoPendiente ? const Color(0xFF2A1010) : _surface,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: const Color(0xFF4A1E1E)),
                 ),
@@ -413,16 +407,16 @@ class RegularizarSaldoScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      '-${_money(saldoPendiente)}',
+                      _money(-saldoPendiente),
                       style: GoogleFonts.manrope(
-                        color: _danger,
+                        color: _tieneSaldoPendiente ? _danger : _primary,
                         fontSize: 35,
                         fontWeight: FontWeight.w900,
                       ),
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Necesitas regularizar tu saldo para seguir recibiendo consultas.',
+                      _tieneSaldoPendiente ? 'Este importe se compensa con tus próximos pagos.' : 'No tenés ajustes pendientes.',
                       style: GoogleFonts.manrope(
                         color: _ink,
                         fontSize: 13,
@@ -437,7 +431,7 @@ class RegularizarSaldoScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Este saldo se compone de:',
+                    'Cobros registrados en el período',
                     style: GoogleFonts.manrope(
                       color: _ink,
                       fontSize: 14,
@@ -448,18 +442,6 @@ class RegularizarSaldoScreen extends StatelessWidget {
                   _compositionRow(
                     '$consultasEfectivo $_consultaPlural cobrados en efectivo',
                     _money(brutoEfectivo),
-                  ),
-                  _compositionRow(
-                    'Ajuste DocYa ($_comisionLabel%)',
-                    '-${_money(saldoPendiente)}',
-                    danger: true,
-                  ),
-                  const Divider(height: 24),
-                  _compositionRow(
-                    'Total pendiente',
-                    '-${_money(saldoPendiente)}',
-                    danger: true,
-                    strong: true,
                   ),
                 ],
               );

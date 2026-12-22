@@ -500,6 +500,12 @@ class _HistorialScreenState extends State<HistorialScreen> {
   Widget _consultaCard(Map<String, dynamic> c, String estado, Color color) {
     final motivo = (c['motivo'] ?? 'Sin motivo especificado').toString();
     final paciente = (c['paciente_nombre'] ?? 'Sin paciente').toString();
+    final documento = (c['paciente_documento_numero'] ?? '').toString().trim();
+    final tipoDocumento = switch (c['paciente_documento_tipo']) {
+      'dni' => 'DNI',
+      'pasaporte' => 'Pasaporte',
+      _ => 'Documento',
+    };
     final fecha = _fechaLegible(c['creado_en']);
     final esTele = _esTeleconsulta(c);
     final esOtraPersona = c['family_member_id'] != null ||
@@ -567,6 +573,16 @@ class _HistorialScreenState extends State<HistorialScreen> {
                             height: 1.3,
                           ),
                         ),
+                        if (documento.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            '$tipoDocumento $documento',
+                            style: GoogleFonts.manrope(
+                              color: ProPalette.textMuted,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

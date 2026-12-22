@@ -10,12 +10,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../globals.dart';
+import '../widgets/documento_emitido_aviso.dart';
 import '../widgets/patient_avatar.dart';
 import '../widgets/pro_ui.dart';
 import 'certificado_screen.dart';
 import 'historia_clinica_screen.dart';
 import 'orden_desde_consulta_screen.dart';
 import 'receta_screen.dart';
+import 'whatsapp_institucional_screen.dart';
 
 class ConsultaDetalleScreen extends StatefulWidget {
   final Map<String, dynamic> consulta;
@@ -33,8 +35,11 @@ class ConsultaDetalleScreen extends StatefulWidget {
 
 class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
   List<Map<String, dynamic>> _documentos = [];
+  Map<String, dynamic> _estadosWhatsApp = {};
   Map<String, dynamic>? _historiaClinica;
   bool _loading = false;
+  Future<bool>? _whatsappDisponible;
+  Future<(String, String)?>? _documentoPaciente;
 
   Color _colorEstado(String estado) {
     switch (estado) {
@@ -57,6 +62,41 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
   void initState() {
     super.initState();
     _verificarArchivos();
+    final consulta = widget.consulta;
+    final consultaId = int.tryParse(consulta['id'].toString());
+    if (consultaId != null) {
+      _documentoPaciente = _cargarDocumentoPaciente(consultaId);
+    }
+    if (consultaId != null && consulta['canal_atencion'] == 'teleconsulta') {
+      _whatsappDisponible = whatsappInstitucionalDisponible(consultaId);
+    }
+  }
+
+  Future<(String, String)?> _cargarDocumentoPaciente(int consultaId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = (prefs.getString('auth_token_medico') ?? '').trim();
+      if (token.isEmpty) return null;
+      final url = Uri.parse(
+        '$API_URL/clinical-records/consultas/$consultaId/identidad-paciente',
+      ).replace(queryParameters: {'medico_id': widget.medicoId.toString()});
+      final res = await http.get(
+        url,
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) return null;
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      final numero = (data['numero'] ?? '').toString().trim();
+      if (numero.isEmpty) return null;
+      final etiqueta = switch (data['tipo']) {
+        'dni' => 'DNI',
+        'pasaporte' => 'Pasaporte',
+        _ => 'Documento',
+      };
+      return (etiqueta, numero);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _verificarArchivos() async {
@@ -68,6 +108,7 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
       final headers = {'Authorization': 'Bearer $token'};
       final consultaId = int.tryParse((widget.consulta['id'] ?? '').toString());
       final pacienteUuid = (widget.consulta['paciente_uuid'] ?? '').toString();
+      final estadosFuture = _cargarEstadosWhatsApp(consultaId, headers);
       final futures = <Future<http.Response>>[
         http.get(
           Uri.parse(
@@ -87,6 +128,7 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
       }
 
       final responses = await Future.wait(futures);
+      final estados = await estadosFuture;
       final notaRes = responses.first;
       final archivosRes = responses.length > 1 ? responses[1] : null;
 
@@ -131,12 +173,31 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
       setState(() {
         _historiaClinica = historia;
         _documentos = documentos;
+        _estadosWhatsApp = estados;
       });
     } catch (e) {
       debugPrint('Error verificando archivos: $e');
     }
     if (!mounted) return;
     setState(() => _loading = false);
+  }
+
+  Future<Map<String, dynamic>> _cargarEstadosWhatsApp(
+    int? consultaId,
+    Map<String, String> headers,
+  ) async {
+    if (consultaId == null) return {};
+    try {
+      final url = Uri.parse(
+        '$API_URL/clinical-records/consultas/$consultaId/estados-whatsapp-documentos',
+      ).replace(queryParameters: {'medico_id': widget.medicoId.toString()});
+      final res = await http.get(url, headers: headers)
+          .timeout(const Duration(seconds: 3));
+      if (res.statusCode == 200) {
+        return jsonDecode(res.body) as Map<String, dynamic>;
+      }
+    } catch (_) {}
+    return {};
   }
 
   Future<void> _abrirEnlace(String url) async {
@@ -238,6 +299,38 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
                       .fadeIn(duration: 380.ms)
                       .slideY(begin: 0.18),
                   const SizedBox(height: 18),
+                  if (_whatsappDisponible != null)
+                    FutureBuilder<bool>(
+                      future: _whatsappDisponible,
+                      builder: (context, snapshot) {
+                        if (snapshot.data != true) return const SizedBox.shrink();
+                        final consultaId = int.parse(c['id'].toString());
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 18),
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  settings: RouteSettings(
+                                    name: '/whatsapp-institucional/$consultaId',
+                                  ),
+                                  builder: (_) => WhatsappInstitucionalScreen(
+                                    consultaId: consultaId,
+                                  ),
+                                ),
+                              );
+                              if (!mounted) return;
+                              setState(() {
+                                _whatsappDisponible =
+                                    whatsappInstitucionalDisponible(consultaId);
+                              });
+                            },
+                            icon: const Icon(Icons.chat_outlined),
+                            label: const Text('Contactar por WhatsApp de DocYa'),
+                          ),
+                        );
+                      },
+                    ),
                   _sectionCard(
                     title: 'Motivo de consulta',
                     child: Column(
@@ -256,6 +349,21 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
                               : (c['paciente_nombre'] ?? 'Desconocido')
                                   .toString(),
                         ),
+                        if (_documentoPaciente != null)
+                          FutureBuilder<(String, String)?>(
+                            future: _documentoPaciente,
+                            builder: (context, snapshot) {
+                              final documento = snapshot.data;
+                              if (documento == null) {
+                                return const SizedBox.shrink();
+                              }
+                              return _infoCard(
+                                icon: PhosphorIconsRegular.identificationCard,
+                                titulo: documento.$1,
+                                contenido: documento.$2,
+                              );
+                            },
+                          ),
                         if ((c['direccion'] ?? '').toString().trim().isNotEmpty)
                           _infoCard(
                             icon: PhosphorIconsRegular.mapPin,
@@ -314,6 +422,15 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
         .toString()
         .trim();
     final color = _documentoColor(documento);
+    final ruta = RegExp(r'/recetario/(recetas|certificados|ordenes)/(\d+)')
+        .firstMatch(Uri.tryParse(url)?.path ?? '');
+    final tipoEstado = switch (ruta?.group(1)) {
+      'recetas' => 'receta',
+      'certificados' => 'certificado',
+      'ordenes' => 'orden',
+      _ => null,
+    };
+    final clave = '$tipoEstado/${ruta?.group(2)}';
     return Row(
       children: [
         Container(
@@ -335,6 +452,10 @@ class _ConsultaDetalleScreenState extends State<ConsultaDetalleScreen> {
                       color: ProPalette.textMain, fontWeight: FontWeight.w800)),
               if (fecha.isNotEmpty)
                 Text('Emitido $fecha',
+                    style: GoogleFonts.manrope(
+                        color: ProPalette.textMuted, fontSize: 11.5)),
+              if (_estadosWhatsApp.containsKey(clave))
+                Text(estadoWhatsAppDocumento(_estadosWhatsApp[clave] as String?),
                     style: GoogleFonts.manrope(
                         color: ProPalette.textMuted, fontSize: 11.5)),
             ],

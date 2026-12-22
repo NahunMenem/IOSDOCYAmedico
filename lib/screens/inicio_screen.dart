@@ -23,6 +23,7 @@ import '../widgets/consultation_map_marker.dart';
 import '../globals.dart';
 import '../widgets/active_consultation_home_card.dart';
 import '../widgets/docya_snackbar.dart';
+import '../widgets/prioridad_teleconsultas_card.dart';
 import '../widgets/recordatorio_elementos_medico.dart';
 import 'teleconsulta_detalle_screen.dart';
 
@@ -56,6 +57,9 @@ class _InicioScreenState extends State<InicioScreen>
   int totalGanancias = 0;
   Timer? _timerUbicacion;
   Timer? _timerConsultasMapa;
+  Timer? _timerPrioridad;
+  Map<String, dynamic>? _prioridad;
+  bool _cargandoPrioridad = false;
   bool _cargandoConsultaMapa = false;
   Map<String, dynamic>? _consultaDomicilioMapa;
   List<Map<String, dynamic>> _consultasDomicilioMapa = [];
@@ -100,6 +104,12 @@ class _InicioScreenState extends State<InicioScreen>
 
     _cargarDisponibilidad();
     _cargarStats();
+    _cargarPrioridad();
+    _timerPrioridad = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        _cargarPrioridad();
+      }
+    });
     _prepararMarcadorConsulta();
     _cargarFotoPerfilMapa();
     _escucharEventosBackground();
@@ -136,6 +146,7 @@ class _InicioScreenState extends State<InicioScreen>
     _detenerServicioBackground();
     _timerUbicacion?.cancel();
     _timerConsultasMapa?.cancel();
+    _timerPrioridad?.cancel();
     super.dispose();
   }
 
@@ -143,11 +154,35 @@ class _InicioScreenState extends State<InicioScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _cargarStats();
+      _cargarPrioridad();
       _restaurarConsultaActivaSiExiste();
       _checkNotificationPermission();
       _checkLocationPermission();
       _actualizarUbicacionSilenciosa();
       _cargarConsultaDomicilioMapa();
+    }
+  }
+
+  Future<void> _cargarPrioridad() async {
+    if (_cargandoPrioridad || !mounted) return;
+    _cargandoPrioridad = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('auth_token_medico');
+      if (token == null || token.isEmpty || prefs.getString('medico_tipo') == 'enfermero') return;
+      final response = await http.get(
+        Uri.parse('$API_URL/teleconsultas/mi-prioridad'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 5));
+      if (!mounted) return;
+      final estado = response.statusCode == 200
+          ? jsonDecode(response.body) as Map<String, dynamic>
+          : null;
+      setState(() => _prioridad = estado?['activo'] == true ? estado : null);
+    } catch (_) {
+      if (mounted) setState(() => _prioridad = null);
+    } finally {
+      _cargandoPrioridad = false;
     }
   }
 
@@ -161,6 +196,7 @@ class _InicioScreenState extends State<InicioScreen>
     _consultaActivaAnteriorId = null;
     _restaurarMapaSinConsulta();
     _cargarStats();
+    _cargarPrioridad();
     _cargarConsultaDomicilioMapa();
   }
 
@@ -621,7 +657,7 @@ class _InicioScreenState extends State<InicioScreen>
       debugPrint(
           "💾 InicioScreen: consulta_activa_id=${info.consultaId} guardado");
 
-      if (!mounted) return;
+      if (!mounted || ActiveConsultationService.instance.retomarDomicilio) return;
       debugPrint("🧭 InicioScreen: navegando a pantalla de consulta activa");
       Navigator.of(context).push(
         buildActiveConsultationRoute(info, medicoId: medicoId),
@@ -1240,7 +1276,7 @@ class _InicioScreenState extends State<InicioScreen>
   // --------------------------------------------------------
   @override
   Widget build(BuildContext context) {
-    final statsBottomSpacing = 56 + MediaQuery.of(context).padding.bottom;
+    final statsBottomSpacing = 26 + MediaQuery.of(context).padding.bottom;
     final consulta = _consultaDomicilioMapa;
     final consultaEnMapa = consulta != null;
     final teleconsultaEnMapa = _teleconsultasMapa.isNotEmpty;
@@ -1420,6 +1456,8 @@ class _InicioScreenState extends State<InicioScreen>
                     },
                   ),
                   _buildCardDisponibilidad(),
+                  if (_prioridad case final estado?)
+                    PrioridadTeleconsultasCard(estado: estado),
                   if (_consultaDomicilioMapa == null &&
                       _teleconsultasMapa.isNotEmpty) ...[
                     const SizedBox(height: 8),

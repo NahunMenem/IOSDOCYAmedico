@@ -1,6 +1,7 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 class LocalNotification {
+  static const String whatsappChannelId = 'docya_whatsapp_institucional_v1';
   static const String consultaChannelId = 'docya_consultas_v2';
   static const String consultaAndroidSound = 'docya_alert';
   static const String consultaIosSound = 'alert.caf';
@@ -24,6 +25,16 @@ class LocalNotification {
         }
       },
     );
+    await _plugin
+        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+        ?.createNotificationChannel(
+          const AndroidNotificationChannel(
+            whatsappChannelId,
+            'WhatsApp de DocYa',
+            importance: Importance.high,
+            playSound: true,
+          ),
+        );
   }
 
   static Future<void> show({

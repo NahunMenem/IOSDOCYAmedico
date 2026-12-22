@@ -132,12 +132,16 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
     _iniciarLiveActivity();
     _prepararMarkers();
 
-    _ubicacionManager = UbicacionMedicoManager(
-      medicoId: widget.medicoId,
-      consultaId: widget.consultaId,
-      baseUrl: API_URL,
-      onPosition: _actualizarPosicionEnMapa,
-    )..start();
+    _ubicacionManager = ActiveConsultationService.instance
+            .tomarUbicacionDomicilio(widget.consultaId) ??
+        UbicacionMedicoManager(
+          medicoId: widget.medicoId,
+          consultaId: widget.consultaId,
+          baseUrl: API_URL,
+        );
+    _ubicacionManager!
+      ..onPosition = _actualizarPosicionEnMapa
+      ..start();
 
     _verificarPago();
     _marcarEnCaminoSiCorresponde();
@@ -154,7 +158,12 @@ class _ConsultaEnCaminoScreenState extends State<ConsultaEnCaminoScreen> {
   @override
   void dispose() {
     _asignacionTimer?.cancel();
-    _ubicacionManager?.stop();
+    final ubicacion = _ubicacionManager;
+    if (ubicacion != null &&
+        !ActiveConsultationService.instance
+            .retenerUbicacionDomicilio(ubicacion)) {
+      ubicacion.stop();
+    }
     _mapController?.dispose();
     super.dispose();
   }

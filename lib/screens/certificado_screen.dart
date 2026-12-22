@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../widgets/documento_emitido_aviso.dart';
 import '../services/recetario_service.dart';
 import '../widgets/docya_snackbar.dart';
 
@@ -439,6 +440,10 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
         campos: _buildCamposPayload(),
       );
 
+      if (!mounted) return;
+      await mostrarAvisoDocumentoEmitido(context, 'certificado', resultado.id);
+      if (!mounted) return;
+
       final pdfUrl = Uri.parse(resultado.htmlUrl);
       var opened = false;
       try {
@@ -461,11 +466,6 @@ class _CertificadoScreenState extends State<CertificadoScreen> {
       }
 
       if (!mounted) return;
-      _showSnack(
-        'Certificado generado',
-        'El certificado ya esta disponible para revisar.',
-        SnackType.success,
-      );
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;

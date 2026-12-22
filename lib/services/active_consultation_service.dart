@@ -3,8 +3,10 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../globals.dart';
+import 'ubicacion_medico_manager.dart';
 
 /// Fases posibles de la consulta activa de un profesional, en el orden en
 /// que las va viviendo.
@@ -119,7 +121,11 @@ class ActiveConsultationInfo {
 /// profesional solo necesita saber "¿tengo algo asignado ahora mismo?" —
 /// por eso no hace falta un PendingPaymentRecoveryService equivalente.
 class ActiveConsultationService extends ChangeNotifier {
-  ActiveConsultationService._internal();
+  ActiveConsultationService._internal() : _get = http.get;
+  @visibleForTesting
+  ActiveConsultationService.forTesting(this._get);
+
+  final Future<http.Response> Function(Uri) _get;
   static final ActiveConsultationService instance =
       ActiveConsultationService._internal();
 
@@ -135,17 +141,52 @@ class ActiveConsultationService extends ChangeNotifier {
   Timer? _pollTimer;
   String? _medicoId;
   bool _reservandoAceptacion = false;
+  bool _retomarDomicilio = false;
+  bool get retomarDomicilio => _retomarDomicilio;
+  int? _domicilioSuspendido;
+  UbicacionMedicoManager? _ubicacionRetenida;
+
+  bool retenerUbicacionDomicilio(UbicacionMedicoManager manager) {
+    if (manager.consultaId != _domicilioSuspendido) return false;
+    manager.onPosition = null;
+    _ubicacionRetenida = manager;
+    return true;
+  }
+
+  UbicacionMedicoManager? tomarUbicacionDomicilio(int consultaId) {
+    final manager = _ubicacionRetenida;
+    if (manager?.consultaId != consultaId) return null;
+    _ubicacionRetenida = null;
+    _domicilioSuspendido = null;
+    return manager;
+  }
+
+  void _limpiarUbicacionRetenida() {
+    _ubicacionRetenida?.stop();
+    _ubicacionRetenida = null;
+    _domicilioSuspendido = null;
+  }
+
+  static const _domicilioParaRetomar = 'domicilio_para_retomar_pro';
+
+  Future<void> guardarDomicilioParaRetomar(
+      String medicoId, int consultaId) async {
+    _domicilioSuspendido = consultaId;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_domicilioParaRetomar, '$medicoId:$consultaId');
+  }
 
   /// Verifica en el servidor que el profesional no tenga otra consulta activa
   /// y reserva el flujo de aceptación para evitar dobles toques simultáneos.
   /// Si el estado no se puede comprobar, falla cerrado para no aceptar a ciegas.
-  Future<bool> reservarAceptacion(String medicoId) async {
+  Future<bool> reservarAceptacion(String medicoId,
+      {bool esTeleconsulta = false}) async {
     if (_reservandoAceptacion || medicoId.isEmpty) return false;
     _reservandoAceptacion = true;
     final revision = _revision;
     try {
-      final res = await http
-          .get(Uri.parse('$API_URL/medicos/$medicoId/consulta_en_curso'))
+      final res = await _get(Uri.parse(
+              '$API_URL/medicos/$medicoId/consulta_en_curso?concurrencia_pro=true'))
           .timeout(const Duration(seconds: 8));
       if (res.statusCode != 200 || revision != _revision) {
         _reservandoAceptacion = false;
@@ -157,6 +198,12 @@ class ActiveConsultationService extends ChangeNotifier {
         _medicoId = medicoId;
         _asegurarPolling();
         notifyListeners();
+        if (esTeleconsulta &&
+            data['admite_teleconsulta_en_camino'] == true &&
+            _current?.estado == 'en_camino' &&
+            _current?.esTeleconsulta == false) {
+          return true;
+        }
         _reservandoAceptacion = false;
         return false;
       }
@@ -194,14 +241,35 @@ class ActiveConsultationService extends ChangeNotifier {
     _medicoId = medicoId;
     final revision = _revision;
     try {
-      final res = await http.get(
-        Uri.parse('$API_URL/medicos/$medicoId/consulta_en_curso'),
+      final res = await _get(
+        Uri.parse(
+            '$API_URL/medicos/$medicoId/consulta_en_curso?concurrencia_pro=true'),
       );
       if (res.statusCode != 200 || revision != _revision) return;
       final data = jsonDecode(res.body) as Map<String, dynamic>;
+      final prefs = await SharedPreferences.getInstance();
+      if (revision != _revision || _medicoId != medicoId) return;
+      final pendiente = prefs.getString(_domicilioParaRetomar);
+      _retomarDomicilio = data['activa'] == true &&
+          data['canal_atencion'] == 'domicilio' &&
+          (data['retomar_domicilio'] == true ||
+              pendiente == "$medicoId:${data['consulta_id']}") &&
+          data['estado'] == 'en_camino';
+      if (_ubicacionRetenida != null &&
+          (data['activa'] != true ||
+              (data['canal_atencion'] == 'domicilio' && !_retomarDomicilio))) {
+        _limpiarUbicacionRetenida();
+      }
+      if (pendiente?.startsWith('$medicoId:') == true &&
+          !_retomarDomicilio &&
+          (data['activa'] != true || data['canal_atencion'] == 'domicilio')) {
+        await prefs.remove(_domicilioParaRetomar);
+        if (revision != _revision || _medicoId != medicoId) return;
+      }
+
       if (data['activa'] == true &&
-          !_consultasTerminadas.contains(
-              int.tryParse(data['consulta_id']?.toString() ?? ''))) {
+          !_consultasTerminadas
+              .contains(int.tryParse(data['consulta_id']?.toString() ?? ''))) {
         _current = ActiveConsultationInfo.fromJson(data);
         _asegurarPolling();
       } else {
@@ -232,10 +300,16 @@ class ActiveConsultationService extends ChangeNotifier {
     _revision++;
     _refreshFuture = null;
     if (consultaId != null) _consultasTerminadas.add(consultaId);
+    if (consultaId == null || consultaId == _domicilioSuspendido) {
+      _limpiarUbicacionRetenida();
+    }
     if (consultaId != null &&
         _current != null &&
-        _current!.consultaId != consultaId) return;
+        _current!.consultaId != consultaId) {
+      return;
+    }
     _current = null;
+    _retomarDomicilio = false;
     _detenerPolling();
     notifyListeners();
   }
@@ -257,6 +331,7 @@ class ActiveConsultationService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _limpiarUbicacionRetenida();
     _detenerPolling();
     super.dispose();
   }
