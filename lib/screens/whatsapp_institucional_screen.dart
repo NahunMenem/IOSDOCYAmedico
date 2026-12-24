@@ -18,15 +18,11 @@ Future<Map<String, String>> _headers() async {
   return {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'};
 }
 
-Future<bool> whatsappInstitucionalDisponible(
-  int consultaId, {
-  bool soloActiva = false,
-}) async {
+Future<bool> whatsappInstitucionalDisponible(int consultaId) async {
   try {
     final response = await http.get(_chatUrl(consultaId), headers: await _headers())
         .timeout(const Duration(seconds: 5));
-    if (response.statusCode != 200) return false;
-    return !soloActiva || (jsonDecode(response.body) as Map)['followup'] != true;
+    return response.statusCode == 200;
   } catch (_) {
     return false;
   }

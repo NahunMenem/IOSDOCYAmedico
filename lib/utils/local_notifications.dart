@@ -42,10 +42,19 @@ class LocalNotification {
     required String body,
     String? payload,
     bool useConsultaSound = false,
+    bool whatsapp = false,
   }) async {
     final android = AndroidNotificationDetails(
-      useConsultaSound ? consultaChannelId : 'docya_channel',
-      useConsultaSound ? 'DocYa Consultas' : 'DocYa Notificaciones',
+      whatsapp
+          ? whatsappChannelId
+          : useConsultaSound
+              ? consultaChannelId
+              : 'docya_channel',
+      whatsapp
+          ? 'WhatsApp de DocYa'
+          : useConsultaSound
+              ? 'DocYa Consultas'
+              : 'DocYa Notificaciones',
       importance: Importance.max,
       priority: Priority.high,
       playSound: true,
@@ -64,7 +73,8 @@ class LocalNotification {
     final notificationDetails = NotificationDetails(android: android, iOS: ios);
 
     await _plugin.show(
-      1,
+      // Número propio: no tapa el aviso de una consulta para aceptar.
+      whatsapp ? 2 : 1,
       title,
       body,
       notificationDetails,

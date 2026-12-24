@@ -418,6 +418,16 @@ class NotificationService {
 
   static final _openingInstitutionalChats = <int>{};
 
+  /// ¿Es la pantalla que está arriba de todo? No cierra nada.
+  static bool _isRouteOpen(String name) {
+    var isOpen = false;
+    navigatorKey.currentState?.popUntil((route) {
+      isOpen = route.settings.name == name;
+      return true;
+    });
+    return isOpen;
+  }
+
   static Future<void> _handlePushData(
     Map<String, dynamic> data, {
     bool openedFromNotification = false,
@@ -426,24 +436,28 @@ class NotificationService {
 
     if (data['tipo'] == 'whatsapp_institucional_mensaje') {
       final consultaId = int.tryParse(data['consulta_id']?.toString() ?? '');
-      if (!openedFromNotification ||
-          consultaId == null ||
-          !_openingInstitutionalChats.add(consultaId)) {
+      if (consultaId == null) return;
+      final chatRoute = '/whatsapp-institucional/$consultaId';
+      if (!openedFromNotification) {
+        // Con la app abierta el sistema no muestra el push: lo mostramos acá,
+        // salvo que el médico ya esté leyendo ese chat.
+        if (_isRouteOpen(chatRoute)) return;
+        await LocalNotification.show(
+          title: "Mensaje de tu paciente",
+          body: "Tenés un mensaje nuevo de WhatsApp. Tocá para responder.",
+          payload: jsonEncode(data),
+          whatsapp: true,
+        );
         return;
       }
+      if (!_openingInstitutionalChats.add(consultaId)) return;
       try {
-        if (!await whatsappInstitucionalDisponible(consultaId, soloActiva: true)) {
+        if (!await whatsappInstitucionalDisponible(consultaId)) {
           return;
         }
         final navigator = navigatorKey.currentState;
         if (navigator == null || !navigator.mounted) return;
-        final chatRoute = '/whatsapp-institucional/$consultaId';
-        var isOpen = false;
-        navigator.popUntil((route) {
-          isOpen = route.settings.name == chatRoute;
-          return true;
-        });
-        if (isOpen) return;
+        if (_isRouteOpen(chatRoute)) return;
         await navigator.push(MaterialPageRoute<void>(
           settings: RouteSettings(name: chatRoute),
           builder: (_) => WhatsappInstitucionalScreen(consultaId: consultaId),
